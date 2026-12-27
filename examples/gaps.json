@@ -1,0 +1,184 @@
+{
+  "site": "studio.example",
+  "competitors": [
+    "alpha.example",
+    "beta.example",
+    "gamma.example"
+  ],
+  "existing": [
+    "existing.example"
+  ],
+  "pairs": [
+    {
+      "targets": [
+        "alpha.example",
+        "beta.example"
+      ],
+      "response": {
+        "status_code": 20000,
+        "tasks_error": 0,
+        "tasks": [
+          {
+            "status_code": 20000,
+            "data": {
+              "function": "domain_intersection",
+              "targets": {
+                "1": "alpha.example",
+                "2": "beta.example"
+              },
+              "exclude_targets": [
+                "studio.example"
+              ]
+            },
+            "result": [
+              {
+                "targets": {
+                  "1": "alpha.example",
+                  "2": "beta.example"
+                },
+                "total_count": 3,
+                "items_count": 3,
+                "items": [
+                  {
+                    "domain_intersection": {
+                      "1": {
+                        "target": "journal.example",
+                        "backlinks": 1
+                      },
+                      "2": {
+                        "target": "journal.example",
+                        "backlinks": 1
+                      }
+                    }
+                  },
+                  {
+                    "domain_intersection": {
+                      "1": {
+                        "target": "tools.example",
+                        "backlinks": 1
+                      },
+                      "2": {
+                        "target": "tools.example",
+                        "backlinks": 1
+                      }
+                    }
+                  },
+                  {
+                    "domain_intersection": {
+                      "1": {
+                        "target": "existing.example",
+                        "backlinks": 1
+                      },
+                      "2": {
+                        "target": "existing.example",
+                        "backlinks": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "targets": [
+        "alpha.example",
+        "gamma.example"
+      ],
+      "response": {
+        "status_code": 20000,
+        "tasks_error": 0,
+        "tasks": [
+          {
+            "status_code": 20000,
+            "data": {
+              "function": "domain_intersection",
+              "targets": {
+                "1": "alpha.example",
+                "2": "gamma.example"
+              },
+              "exclude_targets": [
+                "studio.example"
+              ]
+            },
+            "result": [
+              {
+                "targets": {
+                  "1": "alpha.example",
+                  "2": "gamma.example"
+                },
+                "total_count": 1,
+                "items_count": 1,
+                "items": [
+                  {
+                    "domain_intersection": {
+                      "1": {
+                        "target": "WWW.journal.example",
+                        "backlinks": 1
+                      },
+                      "2": {
+                        "target": "WWW.journal.example",
+                        "backlinks": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "targets": [
+        "beta.example",
+        "gamma.example"
+      ],
+      "response": {
+        "status_code": 20000,
+        "tasks_error": 0,
+        "tasks": [
+          {
+            "status_code": 20000,
+            "data": {
+              "function": "domain_intersection",
+              "targets": {
+                "1": "beta.example",
+                "2": "gamma.example"
+              },
+              "exclude_targets": [
+                "studio.example"
+              ]
+            },
+            "result": [
+              {
+                "targets": {
+                  "1": "beta.example",
+                  "2": "gamma.example"
+                },
+                "total_count": 1,
+                "items_count": 1,
+                "items": [
+                  {
+                    "domain_intersection": {
+                      "1": {
+                        "target": "journal.example",
+                        "backlinks": 1
+                      },
+                      "2": {
+                        "target": "journal.example",
+                        "backlinks": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

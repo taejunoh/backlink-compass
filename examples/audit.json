@@ -1,0 +1,12 @@
+{
+  "site": "atlas.example",
+  "brand": "Atlas",
+  "keywords": ["trail planner"],
+  "pages": [
+    {"url": "https://guide.example/tools", "status": 200, "html": "tools.html"},
+    {"url": "https://guide.example/edits", "status": 200, "html": "edits.html", "prior_live": true},
+    {"url": "https://guide.example/new", "status": 200, "html": "edits.html"},
+    {"url": "https://guide.example/retired", "status": 410, "prior_live": true},
+    {"url": "https://guide.example/help", "status": null, "prior_live": true}
+  ]
+}
