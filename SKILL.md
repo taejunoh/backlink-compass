@@ -1,9 +1,9 @@
 ---
-name: backlink-builder
+name: backlink-compass
 description: Research competitor backlink gaps with Treg MCP or saved exports, check referring pages and lost links, and draft evidence-based editorial pitches. Use for link prospecting, anchor reviews, guest contributions or weekly backlink checks (백링크 조사, 경쟁사 교집합, 링크 유실 점검). Skip generic SEO audits and internal linking.
 ---
 
-# Backlink Builder
+# Backlink Compass
 
 Deliver evidence the user can act on. Answer in the user's language. Use the publisher's language for drafts unless directed otherwise. Run only the requested stage. Paths below are relative to this skill directory, even when the active project is elsewhere.
 

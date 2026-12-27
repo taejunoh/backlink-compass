@@ -1,6 +1,6 @@
 interface:
-  display_name: "Backlink Builder"
+  display_name: "Backlink Compass"
   short_description: "Find shared citations and verify earned backlinks"
-  default_prompt: "Use $backlink-builder to find pages citing my competitors and show a cost estimate before any paid queries."
+  default_prompt: "Use $backlink-compass to find pages citing my competitors and show a cost estimate before any paid queries."
 policy:
   allow_implicit_invocation: true
