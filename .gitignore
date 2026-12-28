@@ -8,3 +8,5 @@ __pycache__/
 work/
 outputs/
 *.log
+*.sqlite3*
+.pending-*/

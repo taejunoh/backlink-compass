@@ -1,0 +1,11 @@
+{
+  "site": "studio.example",
+  "competitors": ["alpha.example", "beta.example", "gamma.example"],
+  "existing": ["existing.example"],
+  "brand": "Studio",
+  "keywords": ["design library"],
+  "audience": "Independent designers",
+  "language": "English",
+  "pages": ["https://studio.example/accessibility"],
+  "resources": ["An accessibility checklist"]
+}

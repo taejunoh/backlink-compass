@@ -1,7 +1,7 @@
 <h1 align="center">Backlink Compass</h1>
 
 <p align="center"><strong>Find the pages that cite your competitors</strong><br>
-A Codex skill for researching backlink opportunities with Treg MCP, drafting pitches and verifying earned links.</p>
+Find shared sources with Treg MCP, verify live links and track outreach in a private project.</p>
 
 <p align="center">
   <a href="#install"><img src="assets/install.svg" alt="Install" height="40"></a>
@@ -32,6 +32,23 @@ python3 -B scripts/audit.py examples/audit.json
 ```
 
 The second example checks a different fictional website. Five saved page observations produce one live, one lost, one missing, one gone and one unknown. The live page has two matching anchors. The unavailable page stays unknown, even though it previously linked to the site.
+
+### Try the weekly workflow
+
+Run this from the repository root on macOS or Linux. The demo uses a fresh temporary directory and fictional evidence. It makes no network calls.
+
+```sh
+PROJECT="$(mktemp -d)/studio"
+python3 -B scripts/project.py "$PROJECT" init examples/profile.json
+python3 -B scripts/weekly_report.py "$PROJECT" --date 2026-01-07 \
+  --gaps examples/gaps.json --evidence examples/evidence.json
+python3 -B scripts/outreach_tracker.py "$PROJECT" record journal.example draft --date 2026-01-08
+python3 -B scripts/weekly_report.py "$PROJECT" --date 2026-01-14 \
+  --gaps examples/gaps.json --evidence examples/evidence.json
+cat "$PROJECT/runs/2026-01-14/report.md"
+```
+
+The first report recommends journal.example. The second finds zero new publishers, counts one draft and zero sends, and excludes the pending draft from fresh suggestions. Both reports and the machine-readable snapshots remain in the project.
 
 ## Install
 
@@ -68,12 +85,20 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 
 > $backlink-compass Use my saved competitor exports. Find five relevant source pages, show what each cites and identify a gap in my guide. Draft one pitch for the strongest verified match.
 
+**Save a private project**
+
+> $backlink-compass Save my site, competitors and target pages in a new private project. Import my Treg receipts, rank candidates with reasons and skip publishers already contacted.
+
 **Review changes**
 
 > $backlink-compass Compare this week's snapshots with the previous verified links. Separate confirmed losses from access failures and flag changed anchors.
 
 | Guide | What it covers |
 | --- | --- |
+| [Private projects](references/projects.md) | Site profiles, historical snapshots and weekly Markdown reports |
+| [Candidate scoring](references/scoring.md) | CSV imports, evidence, exclusions and a 100-point rubric |
+| [Public URL checks](references/fetch.md) | Explicit live mode, redirects and offline replays |
+| [Contact history and comparisons](references/history.md) | Duplicate suppression, opt-outs and exact link changes |
 | [Treg workflow](references/treg.md) | Pricing, per-call limits, response format and coverage |
 | [Editorial workflow](references/editorial.md) | Content gaps, video evidence, pitches, articles and replies |
 | [Verification and reporting](references/review.md) | HTML snapshots, anchor text and weekly checks |
@@ -84,11 +109,17 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 | --- | --- | --- | --- |
 | <img src="assets/agents/codex.svg" width="22" height="22" align="absmiddle" alt="Codex logo"> Codex | `$backlink-compass` | Passed | Offline demo passed |
 
-On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list` in a clean Codex home. An independent agent exercised the offline workflow from the skill file. Live paid execution and Linux installation are **Untested**. Treg catalog metadata was checked separately.
+On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list` in a clean Codex home. An independent agent exercised the offline workflow from the skill file. Linux skill installation remains **Untested**.
+
+### Live integration check
+
+On 2026-12-27, two approved SE Ranking requests through Treg MCP returned six backlink rows from three source hosts for moz.com and ahrefs.com. The importer found no shared host in this small sample. The weekly report recorded $0.001074 in MCP charges. Five unique public source pages were checked separately. One page contained matching links and four checks were inconclusive. No email was sent.
+
+The DataForSEO intersection endpoint returned HTTP 402 before execution due to insufficient prepaid credit. Its successful response path is covered by offline fixtures. Live success on that endpoint remains **Untested**. Prices and results can change.
 
 ## Privacy and limits
 
-- Codex calls Treg MCP for approved live queries. The bundled Python commands run locally and print JSON. No background jobs are installed.
+- Codex calls Treg MCP for approved live queries. The Python tools work offline except for verify_links.py, which requires an explicit --live flag and sends requests to public websites. Reports, HTML snapshots and the SQLite contact ledger stay local. No background jobs are installed.
 - A live request shares target domains or public URLs with services that process it. Keep real exports, contact notes and HTML snapshots in a private working directory outside this repository.
 - Set a total budget. The planner prints no call arguments if a batch exceeds it. Only actual MCP charges settle a live run. Revisiting pages or collecting new results may require more calls.
 - A candidate is a lead until the citing page is checked. Saved HTML cannot establish visibility, indexing or ranking impact. The audit matches exact hostnames, including a leading www.
@@ -100,7 +131,7 @@ On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list`
 python3 -B -m unittest discover -s tests -v
 ```
 
-Tests cover price ceilings, pair coverage, duplicate sources, malformed responses, local file boundaries, anchor parsing and page states. Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
+Tests cover price ceilings, pair coverage, duplicate sources, malformed responses, local file boundaries, anchor parsing page states, MCP imports, contact suppression and multi-week comparisons. Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
 
 ## License
 

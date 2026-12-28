@@ -1,10 +1,11 @@
-"""Generate Treg MCP arguments for a bounded, one-page-per-pair search. No I/O except stdout."""
+"""Generate Treg MCP arguments for a bounded, first-page search. No I/O except stdout."""
 import argparse
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from itertools import combinations
 import json
 import re
 
+LIST = 'seranking.web.backlinks.list'
 ENDPOINT = 'dataforseo.backlinks-domain-intersection-live'
 
 
@@ -25,22 +26,30 @@ def money(value):
     return n
 
 
-def plan(site, competitors, limit, fee, rate, budget):
+def plan(site, competitors, limit, fee, rate, budget, provider="dataforseo"):
     site = domain(site)
     rivals = [domain(x) for x in competitors]
     targets = [site, *rivals]
-    if not 2 <= len(rivals) <= 10 or not 1 <= limit <= 1000:
-        raise ValueError('use 2–10 rivals and a limit from 1 to 1000')
+    if provider not in ("dataforseo", "seranking"):
+        raise ValueError("unknown provider")
+    minimum = 2 if provider == "dataforseo" else 1
+    if not minimum <= len(rivals) <= 10 or not 1 <= limit <= 1000:
+        raise ValueError(f'use {minimum}–10 rivals and a limit from 1 to 1000')
     for a, b in combinations(targets, 2):
         if a == b or a.endswith('.' + b) or b.endswith('.' + a):
             raise ValueError('target scopes must be distinct and non-overlapping')
     cap = (money(fee) + limit * money(rate)).quantize(Decimal('0.000001'), rounding=ROUND_CEILING)
     if not cap:
         raise ValueError('use the :free endpoint directly for free-only requests')
-    total = cap * (len(rivals) * (len(rivals) - 1) // 2)
+    lists = provider == "seranking"
+    total = cap * (len(rivals) if lists else len(rivals) * (len(rivals) - 1) // 2)
     allowed = total <= money(budget)
     calls = []
-    if allowed:
+    if allowed and lists:
+        calls = [dict(endpoint_id=LIST, max_cost_usd=float(cap),
+                      params=dict(target=rival, mode="domain", limit=limit))
+                 for rival in rivals]
+    elif allowed:
         for a, b in combinations(rivals, 2):
             calls.append(dict(endpoint_id=ENDPOINT, max_cost_usd=float(cap), params=[dict(
                 targets={'1': a, '2': b}, exclude_targets=[site], include_subdomains=True,
@@ -53,10 +62,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('site')
     parser.add_argument('competitors', nargs='+')
+    parser.add_argument('--provider', choices=['dataforseo','seranking'], default='dataforseo')
     parser.add_argument('--limit', type=int, default=100)
     for flag in ('fee', 'rate', 'budget'):
         parser.add_argument('--' + flag, required=True, help='USD ' + {
-            'fee': 'per call', 'rate': 'per returned domain', 'budget': 'remaining for this batch'
+            'fee': 'per call', 'rate': 'per returned row or domain', 'budget': 'remaining for this batch'
         }[flag])
     try:
         print(json.dumps(plan(**vars(parser.parse_args())), indent=2, allow_nan=False))

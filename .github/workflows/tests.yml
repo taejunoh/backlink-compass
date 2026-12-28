@@ -18,3 +18,11 @@ jobs:
       - run: python -B -m unittest discover -s tests -v
       - run: python -B scripts/prospects.py examples/gaps.json
       - run: python -B scripts/audit.py examples/audit.json
+      - name: Run two offline reporting periods
+        run: |
+          PROJECT="$RUNNER_TEMP/studio"
+          python -B scripts/project.py "$PROJECT" init examples/profile.json
+          python -B scripts/weekly_report.py "$PROJECT" --date 2026-01-07 --gaps examples/gaps.json --evidence examples/evidence.json
+          python -B scripts/outreach_tracker.py "$PROJECT" record journal.example draft --date 2026-01-08
+          python -B scripts/weekly_report.py "$PROJECT" --date 2026-01-14 --gaps examples/gaps.json --evidence examples/evidence.json
+          grep -F "Drafts: 1. Sent: 0." "$PROJECT/runs/2026-01-14/report.md"

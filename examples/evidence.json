@@ -1,0 +1,9 @@
+{
+  "journal.example": {
+    "source_url": "https://journal.example/design",
+    "target_url": "https://alpha.example/library",
+    "verified": true,
+    "relevant": true,
+    "reader_benefit": "A printable checklist for reviewing keyboard navigation."
+  }
+}
