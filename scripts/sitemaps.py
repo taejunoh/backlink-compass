@@ -13,8 +13,9 @@ import xml.etree.ElementTree as ET
 import zlib
 
 if __package__:
-    from . import verify_links as web
+    from . import ideas, verify_links as web
 else:
+    import ideas
     import verify_links as web
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -173,27 +174,42 @@ def inventory(source, *, live=False, max_files=5, max_urls=5000):
                 sections=dict(sorted(sections.items())), skipped=dict(skipped), partial=bool(skipped))
 
 
-def analyze(competitor, own=None, **opts):
-    rival = inventory(competitor, **opts)
-    baseline = inventory(own, **opts) if own else None
+def compare(rival, own=None, language="en"):
+    result = dict(competitor=rival, own=own, comparison="inventory_only",
+                  competitor_only_sections=[], competitor_only_paths=[], ideas=[])
+    if own is None:
+        return result
+    if not rival["urls"] or not own["urls"]:
+        result["comparison"] = "unavailable"
+        return result
 
     def paths(report):
         return {urlsplit(u).path or "/" for u in report["urls"]}
 
-    return dict(competitor=rival, own=baseline,
-                competitor_only_sections=sorted(rival["sections"].keys() - baseline["sections"].keys())
-                if baseline else [],
-                competitor_only_paths=sorted(paths(rival) - paths(baseline)) if baseline else [])
+    exclusive = paths(rival) - paths(own)
+    candidates = [u for u in rival["urls"] if (urlsplit(u).path or "/") in exclusive]
+    result.update(comparison="partial" if rival["partial"] or own["partial"] else "sample",
+                  competitor_only_sections=sorted(rival["sections"].keys() - own["sections"].keys()),
+                  competitor_only_paths=sorted(exclusive),
+                  ideas=ideas.suggest(candidates, own["urls"], language))
+    return result
+
+
+def analyze(competitor, own=None, *, language="en", **opts):
+    rival = inventory(competitor, **opts)
+    baseline = inventory(own, **opts) if own else None
+    return compare(rival, baseline, language)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("competitor")
     cli.add_argument("--own")
+    cli.add_argument("--language", choices=("en", "ko"), default="en")
     cli.add_argument("--live", action="store_true")
     cli.add_argument("--max-files", type=int, default=5)
     cli.add_argument("--max-urls", type=int, default=5000)
     try:
-        print(json.dumps(analyze(**vars(cli.parse_args())), indent=2))
+        print(json.dumps(analyze(**vars(cli.parse_args())), indent=2, ensure_ascii=False))
     except ERRORS as exc:
         cli.error(str(exc))

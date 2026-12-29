@@ -140,6 +140,7 @@ def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=
             raise ValueError("audit site mismatch")
         changes = compare_snapshots.compare(baseline, checks)
         baseline = changes.pop("baseline")
+        free_report.compare_pairs(free, checks)
     linked = {score_prospects.url_host(p[key]) for p in (baseline or {}).get("pages", [])
               if p["state"] == "live" for key in ("url", "final_url") if p.get(key)}
     linked.update(score_prospects.url_host(item[key])

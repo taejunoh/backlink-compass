@@ -1,11 +1,17 @@
 ---
 name: backlink-compass
-description: Find unlinked brand mentions, compare competitor sitemaps, import Search Console CSVs, recover broken backlink destinations and verify links without API keys. Optional Treg MCP for competitor gaps. Use for link prospecting, anchor reviews, guest contributions or weekly backlink checks (백링크 조사, 브랜드 언급, 사이트맵 비교, 깨진 링크 복구, 서치콘솔). Skip generic SEO audits and internal linking.
+description: Run all free backlink checks for a domain or site URL given to Backlink Compass. Find unlinked brand mentions, compare competitor sitemaps, import Search Console CSVs, recover broken backlink destinations and verify links without API keys. Optional Treg MCP for competitor gaps. Use for link prospecting, anchor reviews, guest contributions or weekly backlink checks (백링크 조사, 브랜드 언급, 사이트맵 비교, 깨진 링크 복구, 서치콘솔). Skip generic SEO audits and internal linking.
 ---
 
 # Backlink Compass
 
-Deliver evidence the user can act on. Answer in the user's language. Use the publisher's language for drafts unless directed otherwise. Run only the requested stage. Paths below are relative to this skill directory, even when the active project is elsewhere.
+Deliver evidence the user can act on. Answer in the user's language. Use the publisher's language for drafts unless directed otherwise. For a specific narrow task run only that stage. Paths below are relative to this skill directory, even when the active project is elsewhere.
+
+## Default when given a domain
+
+When invoked with only a domain, a site URL or a general backlink request, **execute the full free workflow immediately**. The domain is the only required user input. Follow [the runbook](references/automatic.md) in this turn. Use Codex web search for the brand, public citations, mentions and competing resources, then run scripts/research.py with the discovered evidence. Build its inputs yourself. Do not stop after generating queries or ask for a brand, competitors, exports, a profile or Treg. If search or any evidence is missing, continue the other checks and explain the limitation. Honor explicit offline requests instead.
+
+Report all six checks including unavailable stages. Rank fixes, unlinked mentions and resource ideas with evidence. Never infer a content gap from paths alone. Return the private report location. For explicit stages or repeat reporting use the routes below.
 
 ## Start without paid providers
 

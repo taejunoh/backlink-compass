@@ -68,6 +68,38 @@ def terms(config):
     return list(names.values())
 
 
+# Keep the final boundary after a complete particle. Accepting arbitrary
+# Hangul there would also match unrelated compounds such as 키트박스.
+PARTICLES = (
+    "은 는 이 가 을 를 의 에 에서 에게 에게서 한테 와 과 랑 이랑 으로 로 도 만 부터 까지 "
+    "보다 처럼 만큼 마다 조차 마저 라고 이라고 라는 이라는 란 이란 입니다 이다 입니다만 "
+    "에서는 에서도 에는 에도 으로는 로는 으로도 로도 에서부터 까지는 에서만"
+).split()
+
+
+def brand_pattern(names):
+    """Build literal alternatives, including common singular-to-plural forms."""
+    variants = set(names)
+    for name in names:
+        # Avoid guessing suffixes for short acronyms, numbers and symbols.
+        if not re.search(r"[a-zA-Z]{3,}$", name):
+            continue
+        if re.search(r"[^aeiou\W\d_]y$", name, re.I):
+            variants.add(name[:-1] + "ies")
+        else:
+            variants.add(name + ("es" if name.lower().endswith(("s", "x", "z", "ch", "sh")) else "s"))
+
+    def literal(name):
+        # Replace internal separators only. Preserve symbols in names like C++.
+        pieces = re.split(r"(?<=\w)(?: +| *[-‐‑] *)(?=\w)", name)
+        return r"(?: | ?[-‐‑] ?)".join(map(re.escape, pieces))
+
+    choices = "|".join(literal(x) for x in sorted(variants, key=lambda x: (-len(x), x)))
+    # Apostrophes already delimit possessives. Exclude particles from the
+    # matched brand string so snippets preserve the original spelling.
+    return re.compile(r"(?<!\w)(?:" + choices + r")(?=(?:" + "|".join(PARTICLES) + r")?(?!\w))", re.I)
+
+
 def classify(markup, url, roots, pattern):
     if (not markup or not re.search(r"</(?:body|html)\s*>", markup, re.I)
             or verify_links.CHALLENGE.search(markup)
@@ -128,8 +160,7 @@ def scan(manifest: Path, output=None, queries_only=False):
             code = page.get("status")
             if code is not None and (type(code) is not int or not 100 <= code <= 599):
                 raise ValueError("invalid HTTP status")
-    choices = "|".join(re.escape(x) for x in sorted(names, key=len, reverse=True))
-    pattern = re.compile(r"(?<!\w)(?:" + choices + r")(?!\w)", re.I)
+    pattern = brand_pattern(names)
     replay = {"site": site, "domains": sorted(roots), "brand": names[0], "aliases": names[1:],
               "pages": []}
     if output:

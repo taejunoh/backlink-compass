@@ -46,6 +46,30 @@ class MentionTests(unittest.TestCase):
         self.assertEqual(self.page("A StudioKitten")["state"], "absent")
         self.assertEqual(self.page("스튜디오 키트 안내")["state"], "unlinked")
 
+    def test_korean_particles_preserve_the_brand_and_do_not_match_prefixes(self):
+        for name, suffix in (("스튜디오 키트", "를"), ("Studio Kit", "은"), ("StudioKit", "에서는"),
+                             ("스튜디오 키트", "와"), ("Studio Kit", "으로도")):
+            with self.subTest(name=name, suffix=suffix):
+                row = self.page(f"{name}{suffix} 추천합니다.")
+                self.assertEqual(row["state"], "unlinked")
+                self.assertEqual(row["match"], name)
+        self.assertEqual(self.page('<a href="https://studio.example/">스튜디오 키트</a>를 추천합니다.')["state"],
+                         "linked")
+        for text in ("스튜디오 키트박스", "스튜디오 키트에서부터가족", "큰스튜디오 키트", "Studio Kit이름"):
+            self.assertEqual(self.page(text)["state"], "absent", text)
+
+    def test_english_hyphens_possessives_and_regular_plurals(self):
+        for text in ("Studio-Kit’s plans", "Studio Kit's pricing", "Studio‑Kits", "Studio Kits’ reviews",
+                     "STUDIO KITS", "StudioKit's documentation"):
+            self.assertEqual(self.page(text)["state"], "unlinked", text)
+        for text in ("PreStudio-Kit", "Studio Kitsch", "Studio-Kittens", "StudioKits2", "Studio Kitten"):
+            self.assertEqual(self.page(text)["state"], "absent", text)
+        self.data["brand"] = "Tool-Box"
+        self.data["aliases"] = ["Test Library", "C++"]
+        for text in ("Tool Boxes", "Test Libraries", "C++"):
+            self.assertEqual(self.page(text)["state"], "unlinked", text)
+        self.assertEqual(self.page("C programming")["state"], "absent")
+
     def test_hidden_and_non_body_content(self):
         html = """<head><title>Studio Kit</title></head><body>
             A review <span aria-hidden="true">StudioKit</span>

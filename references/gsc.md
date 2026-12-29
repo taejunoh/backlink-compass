@@ -45,3 +45,7 @@ python3 -B scripts/gsc.py --site studio.example latest.csv targets.csv sites.csv
 - Merge `existing` into the project profile's existing domain list to avoid pitching known publishers. Keep previous entries. Site-level exports may be broader than current, live links.
 - `manifest` is shaped for [source verification](fetch.md). The optional --manifest file must be new and contain 1–100 sources. For larger exports, omit the flag and split the returned pages into batches of at most 100. Do not visit a domain-only entry as a substitute for the missing source page.
 - Search Console samples links, groups by canonical URL and may retain old entries. A report entry cannot establish a live link, a lost link, or the current HTTP status of a destination.
+
+## Prioritize target-page exports
+
+For top linked pages, retain **Incoming links** (수신 링크, 유입 링크) as a historical count per destination. Use nonnegative integers, quoting comma-grouped values in comma-separated CSVs. When exports overlap, the highest observed count wins. Counts never create synthetic source URLs. Compare these pairs with a current audit using [destination recovery](recovery.md).

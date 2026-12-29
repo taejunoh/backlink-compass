@@ -1,6 +1,6 @@
 interface:
   display_name: "Backlink Compass"
-  short_description: "Find brand mentions and recover broken backlinks"
-  default_prompt: "Use $backlink-compass to check my public backlinks and find unlinked brand mentions without paid APIs."
+  short_description: "Run free backlink research from a single domain"
+  default_prompt: "$backlink-compass "
 policy:
   allow_implicit_invocation: true

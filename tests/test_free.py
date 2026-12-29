@@ -87,7 +87,7 @@ class FreeReportTests(unittest.TestCase):
         folder = weekly_report.build(self.root, self.day, **paths)
         md = (folder / "report.md").read_text()
         for value in ("Sources without a known target: 1", "1 broken", "1 unlinked", "HTTP 404",
-                      "/tools/contrast", "/templates/contrast"):
+                      "/tools/contrast", "/templates/contrast", "Resource hypothesis"):
             self.assertIn(value, md)
         run = project.read(folder / "run.json")
         self.assertFalse(run["ledger"])
@@ -95,6 +95,18 @@ class FreeReportTests(unittest.TestCase):
         next_run = weekly_report.build(self.root, date(2026, 1, 8), gaps=EX / "gaps.json")
         self.assertNotIn("journal.example", project.read(next_run / "run.json")["known"])
         dns.assert_not_called()
+
+    def test_unidentified_empty_inventory_cannot_establish_a_gap(self):
+        project.init(self.root, project.read(EX / "profile.json"))
+        empty = self.root / "empty.xml"
+        empty.write_text("<urlset/>")
+        path = self.root / "comparison.json"
+        project.save(path, sitemaps.analyze(EX / "sitemap-rival.xml", empty))
+        folder = weekly_report.build(self.root, self.day, sitemap=path)
+        report = (folder / "report.md").read_text()
+        self.assertIn("Comparison unavailable", report)
+        self.assertNotIn("Paths only", report)
+        self.assertNotIn("Resource hypothesis", report)
 
     def test_site_only_and_opt_out(self):
         project.init(self.root, {"site": SITE})

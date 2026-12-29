@@ -27,6 +27,7 @@ LABELS = {
     "actual": ("target URL (if different)", "대상 URL(다른 경우)", "대상 URL(다를 경우)"),
     "domain": ("linking site", "site", "sites", "domain", "referring domain", "링크 사이트",
                "링크하는 사이트", "사이트", "도메인"),
+    "incoming": ("incoming links", "inbound links", "수신 링크", "유입 링크", "들어오는 링크"),
     "generic": ("URL", "page", "link", "links", "페이지", "링크"),
 }
 ROLES = {key(name): role for role, names in LABELS.items() for name in names}
@@ -42,7 +43,7 @@ def columns(header):
             mapped[role] = index
     if any(r in mapped for r in ("domain", "target", "source")):
         mapped.pop("generic", None)
-    require(mapped and set(mapped) != {"actual"}, "unsupported external links CSV header")
+    require(set(mapped) - {"actual", "incoming"}, "unsupported external links CSV header")
     return mapped
 
 
@@ -90,6 +91,7 @@ def load(site, paths, target=None):
         require(len(paths) == 1 and checked_url(target) == site,
                 "--target requires one drill-down CSV and an exact site target")
     sources, targets, existing, pairs = set(), set(), set(), set()
+    incoming = {}
     coverage = dict(source_rows=0, target_rows=0, domain_rows=0, paired_rows=0)
     rows = 0
     for path in paths:
@@ -113,6 +115,12 @@ def load(site, paths, target=None):
             if destination:
                 require(checked_url(destination) == site, "target hostname differs from --site")
                 targets.add(destination)
+                if row.get("incoming") and not source:
+                    count = row["incoming"]
+                    require(re.fullmatch(r"[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+", count),
+                            "expected an integer Incoming links count")
+                    # Multiple exports may overlap. Never sum them.
+                    incoming[destination] = max(incoming.get(destination, 0), int(count.replace(",", "")))
                 coverage["target_rows"] += 1
             if "domain" in row:
                 name = row["domain"]
@@ -132,6 +140,7 @@ def load(site, paths, target=None):
                     unpaired_targets=len(targets - {b for _, b in pairs}))
     return {
         "site": site, "sources": sorted(sources), "targets": sorted(targets),
+        "incoming_links": incoming,
         "existing": sorted(existing), "rows": rows, "coverage": coverage,
         "links": [{"source_url": a, "target_url": b} for a, b in sorted(pairs)],
         "manifest": {"site": site, "pages": [{"url": url} for url in sorted(sources)]},

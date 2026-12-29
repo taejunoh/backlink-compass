@@ -81,3 +81,46 @@ class Sitemaps(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sm.inventory(URL, live=True)
                 connection.assert_called_once_with("rival.example", 443)
+
+    def test_empty_and_incomplete_inventories(self):
+        self.file.write_text("<urlset/>")
+        for rival, own in [(EX / "sitemap-rival.xml", self.file), (self.file, EX / "sitemap-own.xml")]:
+            result = sm.analyze(rival, own)
+            self.assertEqual(result["comparison"], "unavailable")
+            for key in ("competitor_only_paths", "competitor_only_sections", "ideas"):
+                self.assertEqual(result[key], [])
+        result = sm.analyze(EX / "sitemap-rival.xml", EX / "sitemap-own.xml", max_urls=3)
+        self.assertEqual(result["comparison"], "partial")
+        self.assertEqual(result["competitor_only_paths"], ["/templates/contrast"])
+        self.assertEqual(sm.analyze(EX / "sitemap-rival.xml")["comparison"], "inventory_only")
+
+    def test_localized_ideas_and_equivalent_paths(self):
+        from urllib.parse import quote
+        paths = ["도구/색상-대비", "ko/도구/색상_대비/", "디자인-템플릿",
+                 "가이드/색상", "연구/접근성", "요금비교", "로그인", "숫자계산기"]
+        self.file.write_text("<urlset>" + "".join(
+            f"<url><loc>https://alpha.example/{quote(p)}</loc></url>" for p in paths) + "</urlset>")
+        own = self.root / "own.xml"
+        own.write_text("<urlset><url><loc>https://studio.example/templates/디자인</loc></url></urlset>")
+        rows = sm.analyze(self.file, own, language="ko")["ideas"]
+        self.assertEqual([r["kind"] for r in rows], ["tool", "tool", "research", "comparison", "guide"])
+        self.assertEqual([r["priority"] for r in rows], list(range(1, 6)))
+        self.assertIn("무료", rows[0]["title"])
+        for row in rows:
+            self.assertTrue(row["source_url"].startswith("https://alpha.example/"))
+            for key in ("input", "output", "effort", "value", "test"):
+                self.assertTrue(row[key])
+
+    def test_english_idea_filter_and_cap(self):
+        urls = ["https://alpha.example/" + p for p in (
+            "free-tools/image-compressor", "en/tools/image_compressor/", "templates/Invoice",
+            "blog/pricing", "how-to-compare-plans", "1234", "tools/", "guides/2025")]
+        rows = sm.ideas.suggest(urls, ["https://studio.example/invoice-template/"], "en")
+        self.assertEqual([r["kind"] for r in rows], ["tool", "comparison", "guide"])
+        self.assertEqual(rows[0]["topic"], "image compressor")
+        self.assertEqual(sm.ideas.suggest(urls[::-1], ["https://studio.example/invoice-template/"], "en"), rows)
+        nested = sm.ideas.suggest(["https://alpha.example/tools/mortgage-calc/annual"], [], "ko")
+        self.assertEqual(nested[0]["topic"], "mortgage calc annual")
+        self.assertIn("계산식", nested[0]["input"])
+        many = ["https://alpha.example/tools/check" + str(i) for i in range(20)]
+        self.assertEqual(len(sm.ideas.suggest(many, [], "en")), 10)

@@ -1,7 +1,7 @@
 <h1 align="center">Backlink Compass</h1>
 
 <p align="center"><strong>Find unlinked mentions and broken backlink destinations</strong><br>
-A Codex skill for reviewing backlinks, brand mentions and competitor sitemaps.<br>Start with public pages or local files. No Treg account or API key required.</p>
+Give Codex one domain to check backlinks, brand mentions and competing resources.<br>No Treg account or API key required.</p>
 
 <p align="center">
   <a href="#install"><img src="assets/install.svg" alt="Install" height="40"></a>
@@ -14,6 +14,14 @@ A Codex skill for reviewing backlinks, brand mentions and competitor sitemaps.<b
 </p>
 
 <p align="center"><a href="#agent-support">Compare agent support</a> · <a href="#privacy-and-limits">Privacy and limits</a></p>
+
+## Start with a domain
+
+After installation, type this in Codex with your own domain.
+
+> `$backlink-compass example.com`
+
+Codex searches public pages, verifies the evidence and returns a prioritized report in your language. The same short prompt works in English and Korean. With Backlink Compass already selected, enter just the domain.
 
 ## Demo
 
@@ -90,19 +98,30 @@ mkdir -p "$skills" &&
   python3 -c 'import os, sys; os.symlink(os.getcwd(), sys.argv[1], target_is_directory=True)' "$skills/backlink-compass"
 ```
 
-Start a new Codex session and try the offline demo.
-
-> $backlink-compass Run the free demo offline. Show the broken destination, the unlinked mention and the missing sitemap paths.
+Start a new Codex session and try `$backlink-compass yourdomain.com`. For a local trial use `$backlink-compass Run the free demo offline`.
 
 Backlink Compass is an independent project. Only optional provider research uses [Treg](https://treg.to). For that route, reuse an authenticated Treg MCP connection named `treg`. If absent, connect `https://treg.to/mcp/` in Codex's MCP settings and sign in. The skill never needs a token in a prompt. Saved exports also work without a connector.
 
 ## Usage
 
-**Find opportunities without paid APIs**
+**Full free investigation**
 
-> $backlink-compass Use my Search Console Links CSV to check existing backlinks and find dead destinations. Search public pages for my brand, verify unlinked mentions, and compare our sitemap with a competitor’s. Save a weekly report. Do not use Treg or send messages.
+> `$backlink-compass example.com`
 
-Use only the parts you need. A site-only profile works for your own links. Codex can use web search to find mention candidates, or you can supply public URLs yourself. The Python scripts use only the standard library. Search availability and any Codex subscription costs depend on your environment.
+Codex identifies the brand, searches for citations and suggests competitors. The [automatic workflow](references/automatic.md) runs every applicable check. Attach a Search Console Links CSV if you have one. Missing inputs are listed in the report and other checks continue.
+
+| Check | What you get |
+| --- | --- |
+| Search Console | English and Korean CSV imports, known pairs and historical incoming link counts |
+| Current links | Direct links, anchors and unavailable sources separated from confirmed losses |
+| Recovery | Broken destinations ranked by impact, with original and current targets compared on the first run |
+| Brand mentions | Verified static mentions, including common Korean particles and English possessives, hyphens and regular plurals |
+| Competitor sitemaps | Same-host discovery via robots.txt and sitemap.xml, sample differences and explicit coverage limits |
+| Free tools and content | Ranked ideas with evidence URLs, inputs, outputs, estimated effort, citation value and a test |
+
+Codex prepares the discovery file for the Python runner. Search availability and Codex usage costs depend on your environment. The runner uses the Python standard library and saves a private Markdown report, JSON evidence and reusable HTML snapshots. The automatic sample checks up to 20 source pages, 20 destinations and three competitors. Parameterized URLs and common action paths are excluded from the automatic page sample. Request a specific stage to narrow the scope.
+
+Empty inventories produce no path comparison. When only competitor pages are available, ideas remain hypotheses. Verify the content before building a resource. Search results and static HTML can miss links rendered by JavaScript.
 
 **Optional competitor data**
 
@@ -140,11 +159,15 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 
 | Agent | How to start | Skill discovery | Task completion |
 | --- | --- | --- | --- |
-| <img src="assets/agents/codex.svg" width="22" height="22" align="absmiddle" alt="Codex logo"> Codex | `$backlink-compass` | Passed | Offline demo passed |
+| <img src="assets/agents/codex.svg" width="22" height="22" align="absmiddle" alt="Codex logo"> Codex | `$backlink-compass` | Passed | Offline demo and English/Korean domain runs passed |
 
 On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list` in a clean Codex home. An independent agent exercised the offline workflow from the skill file. Linux skill installation remains **Untested**.
 
 ### Public web checks without Treg
+
+In independent Codex runs with only a domain, the English check of docs.python.org found direct backlinks on four of eight sampled pages. The Korean check of www.djangoproject.com found four of nine and flagged three unlinked mentions for manual review. No Search Console file or Treg account was used in either initial run. These samples change over time.
+
+Live English and Korean runs checked the [English](https://docs.djangoproject.com/en/5.2/intro/install/) and [Korean](https://docs.djangoproject.com/ko/5.2/intro/install/) Django installation guides. Both linked to the Python downloads page, which returned HTTP 200. A separate [Korean MDN page](https://developer.mozilla.org/ko/docs/Learn_web_development/Extensions/Server-side/Django/Introduction) matched 장고 in 장고는. An HTTP 403 from another source remained inconclusive.
 
 On 2026-12-28, the verifier found two links from Django documentation to the same Python download page. The destination returned HTTP 200. The [Django install guide](https://docs.djangoproject.com/en/5.2/intro/install/) also mentioned PostgreSQL without a direct link to postgresql.org in the checked HTML. The [Python documentation sitemap](https://docs.python.org/sitemap.xml) returned seven URLs. Public HTTP test routes exercised 404, 410 and redirect handling. These observations can change.
 
@@ -170,7 +193,7 @@ The DataForSEO intersection endpoint returned HTTP 402 before execution due to i
 python3 -B -m unittest discover -s tests -v
 ```
 
-Tests cover price ceilings, pair coverage, duplicate sources, malformed responses, local file boundaries, anchor parsing page states, MCP imports, contact suppression and multi-week comparisons. Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
+Tests exercise both languages through the full runner with simulated network responses, including changed destinations, missing exports and sample limits. Additional checks cover price ceilings, pair coverage, duplicate sources, malformed responses, local file boundaries, anchor parsing page states, MCP imports, contact suppression and multi-week comparisons. Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
 
 ## License
 
