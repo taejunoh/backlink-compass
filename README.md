@@ -121,6 +121,14 @@ Codex identifies the brand, searches for citations and suggests competitors. The
 
 Codex prepares the discovery file for the Python runner. Search availability and Codex usage costs depend on your environment. The runner uses the Python standard library and saves a private Markdown report, JSON evidence and reusable HTML snapshots. The automatic sample checks up to 20 source pages, 20 destinations and three competitors. Parameterized URLs and common action paths are excluded from the automatic page sample. Request a specific stage to narrow the scope.
 
+### How the automatic sample works
+
+- **Destinations** are ranked before the 20-URL cap. The larger of the incoming link count from Search Console and the number of distinct known source pages determines priority. Current confirmations break ties. Repeated anchors on one page count once. The JSON lists excluded URLs. Destination checks are spaced by at least one second per host. HTTP 429 stops further destination probes on that host for this run.
+- **Hostnames** retain separate evidence for the requested host and its www counterpart. A link to either can enter the recovery sample. The runner checks the observed URL on its own host and stops at host-changing redirects. Use the exact host for Search Console imports and history. A related hostname alone cannot prove shared ownership.
+- **Competitors** are filtered before applying the three-site limit. The first valid host in each overlapping scope is retained. Invalid, redundant and excess entries appear in the coverage notes.
+- **Ideas** combine reviewed briefs, search leads and sitemap comparisons. The report prioritizes page evidence and labels URL-based guesses. It shows the first ten distinct suggestions. The JSON keeps the full merged list.
+- **Reports** show each destination once per source and preserve individual anchors in the JSON. English and Korean status labels distinguish unknown checks from link loss. Korean matching includes compound particles such as 와는 and 만으로도.
+
 Empty inventories produce no path comparison. When only competitor pages are available, ideas remain hypotheses. Verify the content before building a resource. Search results and static HTML can miss links rendered by JavaScript.
 
 **Optional competitor data**
@@ -165,7 +173,9 @@ On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list`
 
 ### Public web checks without Treg
 
-In independent Codex runs with only a domain, the English check of docs.python.org found direct backlinks on four of eight sampled pages. The Korean check of www.djangoproject.com found four of nine and flagged three unlinked mentions for manual review. No Search Console file or Treg account was used in either initial run. These samples change over time.
+Fresh domain-only checks in English and Korean exercised the automatic workflow on www.djangoproject.com and fastapi.tiangolo.com. The English run confirmed links on five of eight sources. The Korean run confirmed four of eight. Rate-limited destinations and incomplete source pages remained inconclusive. Search results, availability and page contents vary.
+
+In earlier independent Codex runs with only a domain, the English check of docs.python.org found direct backlinks on four of eight sampled pages. The Korean check of www.djangoproject.com found four of nine and flagged three unlinked mentions for manual review. No Search Console file or Treg account was used in either initial run. These samples change over time.
 
 Live English and Korean runs checked the [English](https://docs.djangoproject.com/en/5.2/intro/install/) and [Korean](https://docs.djangoproject.com/ko/5.2/intro/install/) Django installation guides. Both linked to the Python downloads page, which returned HTTP 200. A separate [Korean MDN page](https://developer.mozilla.org/ko/docs/Learn_web_development/Extensions/Server-side/Django/Introduction) matched 장고 in 장고는. An HTTP 403 from another source remained inconclusive.
 
@@ -184,7 +194,7 @@ The DataForSEO intersection endpoint returned HTTP 402 before execution due to i
 - Codex uses Treg only for approved provider queries. The source, destination, mention and sitemap tools require `--live` for network access. Public checks share your IP address and requested URLs with those sites. Reports, HTML snapshots and the SQLite contact ledger stay local. No background jobs are installed.
 - Optional provider requests share targets with the selected provider. Keep real exports, contact notes and HTML snapshots in a private working directory outside this repository.
 - For optional paid calls, set a total budget. The planner prints no call arguments if a batch exceeds it. Only actual MCP charges settle a live run. Revisiting pages or collecting new results may require more calls.
-- A candidate is a lead until the citing page is checked. Saved HTML cannot establish visibility, indexing or ranking impact. The audit matches exact hostnames, including a leading www.
+- A candidate is a lead until the citing page is checked. Saved HTML cannot establish visibility, indexing or ranking impact. The standalone audit matches exact hostnames. Automatic research records alternate links separately in the audit section of research.json.
 - The skill drafts messages for review. It does not send email, place links or negotiate exchanges.
 
 ## Development

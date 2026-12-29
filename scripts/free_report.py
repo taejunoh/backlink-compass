@@ -29,7 +29,7 @@ def load(config, *, gsc=None, recovery=None, mentions=None, sitemap=None):
             audit.http_host(url)
     if recovery:
         for row in data["recovery"]["destinations"]:
-            if audit.http_host(row["url"]) != site:
+            if prospects.domain(audit.http_host(row["url"])) != prospects.domain(site):
                 raise ValueError("destination host mismatch")
     if mentions:
         for row in data["mentions"]["pages"]:

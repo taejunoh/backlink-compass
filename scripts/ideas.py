@@ -93,6 +93,9 @@ def resource(url):
                     continue
                 words.append(token[:-len(suffix)])
                 token = suffix
+            if token == "data" and part != "data":
+                words.append(token)
+                continue
             kind = KINDS[token]
             if kind == "tool" and token not in GENERIC:
                 words.append(token)

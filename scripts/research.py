@@ -1,11 +1,13 @@
 """Run all free checks using the public search results collected by Codex."""
 import argparse
+from collections import Counter
 import csv
 from datetime import datetime, timezone
 from itertools import zip_longest
 from pathlib import Path
 import re
 import tempfile
+import time
 from urllib.parse import unquote, urlsplit
 
 if __package__:
@@ -64,6 +66,30 @@ def inventory(host, notes):
     return None
 
 
+def alternate(site):
+    return site[4:] if site.startswith("www.") else "www." + site
+
+
+def competitors(site, candidates, notes):
+    """Keep the first usable host per non-overlapping scope, then apply the cap."""
+    roots = [prospects.domain(site)]
+    rivals = []
+    for value in candidates:
+        try:
+            host = audit.host(value)
+            root = prospects.domain(host)
+        except ValueError:
+            notes.append("competitor excluded · ?")
+            continue
+        if len(rivals) == 3 or any(prospects.scope_match(root, [r]) or
+                                   prospects.scope_match(r, [root]) for r in roots):
+            notes.append(f"competitor excluded · {host}")
+            continue
+        roots.append(root)
+        rivals.append(host)
+    return rivals
+
+
 def scan_sources(folder, config, urls):
     manifest = folder / "sources.json"
     project.save(manifest, {**config, "pages": [{"url": url} for url in urls]})
@@ -72,29 +98,57 @@ def scan_sources(folder, config, urls):
     pages = []
     for row in checks["pages"]:
         observation = project.read(cache / row["replay"])["pages"][0]
+        # Preserve exact-host snapshots for historical comparison. Separately
+        # inspect the www counterpart, even if the article never names the brand.
+        if observation.get("html"):
+            markup = audit.snapshot(cache, observation["html"])
+            alias = alternate(config["site"])
+            row["alternate_links"] = list(audit.extract(
+                markup, observation["url"], alias, audit.normalized(config["brand"]), set()))
         pages.append({**observation, "url": row["url"], "final_url": observation["url"]})
     replay = cache / "mentions.json"
     project.save(replay, {**config, "pages": pages})
+    checks["alternate_only"] = [row["url"] for row in checks["pages"]
+                                if row.get("alternate_links") and not row["links"]]
     return checks, mentions.scan(replay)
 
 
 def destinations(imported, checks, notes):
     """Bound live requests, preserving the full original evidence separately."""
-    counts = {}
-    for raw, count in imported.get("incoming_links", {}).items():
-        key = reclaim.destination_key(raw)
-        counts[key] = max(count, counts.get(key, 0))
-    urls = list(imported.get("targets", []))
-    pages = (checks or {}).get("pages", [])
-    urls.extend(link["href"] for row in pages for link in row["links"])
-    unique = set(reclaim.destination_key(u) for u in urls)
-    eligible = sorted((u for u in unique if public_page(u)),
-                      key=lambda u: (-counts.get(u, 0), u))[:LIMIT]
-    if len(eligible) < len(unique):
-        notes.append(f"destinations excluded or over cap · {len(unique) - len(eligible)}")
-    if not unique:
+    site = imported["site"]
+    evidence, pairs = reclaim.reconcile(imported, checks)
+    alias = alternate(site)
+    pages = [dict(url=row["url"], state="live", links=row["alternate_links"])
+             for row in (checks or {}).get("pages", []) if row.get("alternate_links")]
+    if pages:
+        extra, _ = reclaim.reconcile(dict(site=alias, pages=pages))
+        evidence.update(extra)
+    if not evidence:
         return None
-    return reclaim.check(imported, live=True, audit_report=checks, probe_urls=eligible)
+    ranked = sorted(evidence, key=lambda url: reclaim.priority(
+        dict(evidence[url], url=url, state="pending")))
+    eligible = [url for url in ranked if public_page(url)][:LIMIT]
+    excluded = [url for url in ranked if url not in eligible]
+    rows, limited, last_request = [], set(), {}
+    for url in eligible:
+        host = audit.http_host(url)
+        if host in limited:
+            excluded.append(url)
+            continue
+        if host in last_request:
+            time.sleep(max(0, last_request[host] + 1 - time.monotonic()))
+        last_request[host] = time.monotonic()
+        row = reclaim.probe(url, host)
+        if row.get("status") == 429:
+            limited.add(host)
+            notes.append(f"{host} · HTTP 429")
+        rows.append({**row, **evidence[url], "action": reclaim.ACTIONS[row["state"]]})
+    if excluded:
+        notes.append(f"destinations excluded or over cap · {len(excluded)}")
+    counts = Counter(row["state"] for row in rows)
+    return dict(site=site, mode="live", pair_checks=pairs, excluded=excluded, rate_limited=sorted(limited),
+                counts={key: counts[key] for key in reclaim.ACTIONS},
+                destinations=sorted(rows, key=reclaim.priority))
 
 
 def opportunities(discovery, resources, reports, own, language):
@@ -108,24 +162,33 @@ def opportunities(discovery, resources, reports, own, language):
             continue
         selected.append({k: brief[k] for k in fields} |
                         {"priority": len(selected) + 1, "basis": "page"})
-    if selected:
-        return selected[:10]
-    # Do not let thousands of unrelated URLs on a multi-topic site outrank
-    # the specific resources selected during search.
-    candidates = resources or [url for report in reports for url in report["competitor"]["urls"]]
-    return [dict(item, basis="path") for item in ideas.suggest(
-        candidates, own["urls"] if own else [], language)]
+    # Retain the ideas from actual comparisons as well as search candidates.
+    # Raw, unscoped inventories can include unrelated products.
+    candidates = ideas.suggest(resources, own["urls"] if own else [], language)
+    for report in reports:
+        candidates.extend(report.get("ideas", []))
+    merged, seen, topics = [], set(), set()
+    for item in selected + [dict(row, basis="path") for row in candidates]:
+        key = reclaim.destination_key(item["source_url"]).rstrip("/")
+        topic = ideas.resource(key)
+        if key in seen or (topic and topic[0] and topic in topics):
+            continue
+        seen.add(key)
+        topics.add(topic)
+        merged.append(dict(item, priority=len(merged) + 1))
+    return merged
 
 
 def run(site, discovery, folder, exports=(), language="en", history=None):
     site = audit.host(site)
     root = prospects.domain(site)
-    rivals = list(dict.fromkeys(audit.host(h) for h in discovery.get("competitors", [])))[:3]
+    notes = []
+    rivals = competitors(site, discovery.get("competitors", []), notes)
     project.validate({"site": site, "competitors": rivals})
     config = dict(site=site, brand=discovery.get("brand") or root.split(".")[0],
                   aliases=discovery.get("aliases", []))
     mentions.terms(config)
-    notes, known, previous = [], set(), []
+    known, previous = set(), []
     baseline = None
     if history:
         profile = project.validate(project.read(history / "config.json"))
@@ -173,7 +236,7 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
         if baseline:
             result["changes"] = compare_snapshots.compare(baseline, checks)
         for row in checks["pages"]:
-            if row["state"] == "live":
+            if row["state"] == "live" or row.get("alternate_links"):
                 known.update(prospects.domain(audit.http_host(row[key])) for key in ("url", "final_url"))
         for row in found["pages"]:
             if row["state"] == "linked":
@@ -184,7 +247,7 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
                 result["opportunities"].append(row["final_url"])
                 known.update(hosts)
     result["recovery"] = destinations(imported, result["audit"], notes)
-    own = inventory(site, notes)
+    own = None if site in (result["recovery"] or {}).get("rate_limited", []) else inventory(site, notes)
     result["own"] = own
     for rival in rivals:
         other = inventory(rival, notes)
@@ -192,7 +255,7 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
             report = sitemaps.compare(other, own, language=language)
             result["sitemaps"].append(report)
     pages = [url for url in discovery.get("resources", []) if public_page(url)
-             and audit.http_host(url) in rivals]
+             and prospects.scope_match(audit.http_host(url), prospects.domains(rivals))]
     result["resources"] = pages
     result["ideas"] = opportunities(discovery, pages, result["sitemaps"], own, language)
     project.save(folder / "research.json", result)
@@ -204,6 +267,22 @@ def render(data):
     def tr(en, ko):
         return ko if data["language"] == "ko" else en
 
+    labels = {
+        "live": "링크 확인", "missing": "링크 없음", "lost": "링크 유실", "gone": "출처 페이지 응답 오류",
+        "unknown": "확인 불가", "broken": "깨진 링크", "reachable": "정상 응답",
+        "redirected": "리디렉션", "external_redirect": "다른 호스트로 리디렉션",
+        "confirmed": "일치", "changed": "도착지 변경", "sample": "표본 비교",
+        "partial": "부분 표본", "inventory_only": "경쟁사 목록만 확인", "unavailable": "비교 불가",
+        "robots.txt unavailable": "robots.txt 조회 실패", "no usable sitemap": "사용 가능한 사이트맵 없음",
+        "sources excluded or over cap": "검사 제외 또는 한도 초과 출처 수",
+        "destinations excluded or over cap": "검사 제외 또는 한도 초과 도착지 수",
+        "CSV excluded": "CSV 제외", "competitor excluded": "경쟁사 제외",
+        "alternate host": "다른 호스트", "Low": "낮음", "Medium": "중간", "High": "높음",
+    }
+
+    def label(value):
+        return tr(value, labels.get(value, value))
+
     safe = free_report.text
     lines = [f"# {data['site']} · {data['checked_at']}",
              tr("Public sample · No paid API used", "공개 표본 조사 · 유료 API 사용 없음")]
@@ -214,8 +293,27 @@ def render(data):
     lines.append("## " + tr("Backlinks", "백링크"))
     if checks:
         for row in checks["pages"]:
-            lines.append(f"- {row['state']} · {safe(row['url'])}")
-            lines.extend(f"  - → {safe(link['href'])}" for link in row["links"][:5])
+            alternate = row.get("alternate_links", [])
+            state = label(row["state"])
+            if alternate and row["state"] in ("missing", "lost"):
+                state = tr("alternate host", "별칭 호스트 링크")
+            if row["state"] in ("gone", "unknown"):
+                if row["state"] == "gone":
+                    state = tr("Source unavailable", "출처 페이지 확인 불가")
+                if row.get("status"):
+                    state += f" · HTTP {row['status']}"
+                if row.get("status") == 200:
+                    state += tr(" · Unverified static HTML", " · 정적 HTML 검증 불가")
+                elif row.get("reason") == "SSLCertVerificationError":
+                    state += tr(" · TLS certificate error", " · TLS 인증서 오류")
+            lines.append(f"- {state} · {safe(row['url'])}")
+            distinct = {}
+            for link in [*row["links"], *alternate]:
+                distinct.setdefault(reclaim.destination_key(link["href"]), link["href"])
+            lines.extend(f"  - → {safe(url)}" for url in list(distinct.values())[:5])
+            if len(distinct) > 5:
+                lines.append("  - " + tr("Additional destinations in JSON · ", "JSON에 기록된 추가 도착지 수 · ")
+                             + str(len(distinct) - 5))
     else:
         lines.append(tr("No public sources to verify", "검증할 공개 출처 없음"))
     if data.get("changes"):
@@ -226,7 +324,7 @@ def render(data):
     recovery = data["recovery"]
     if recovery and recovery["destinations"]:
         for row in recovery["destinations"]:
-            lines.append(f"- {row['state']} · HTTP {row['status'] or '?'} · {safe(row['url'])} · "
+            lines.append(f"- {label(row['state'])} · HTTP {row['status'] or '?'} · {safe(row['url'])} · "
                          + tr("Confirmed sources ", "현재 확인한 출처 ") + str(len(row["confirmed_sources"]))
                          + (" · GSC " + str(row["incoming_links"]) if row["incoming_links"] is not None else ""))
             if row["state"] == "broken":
@@ -235,8 +333,9 @@ def render(data):
     else:
         lines.append(tr("No eligible destinations", "확인 가능한 도착지 없음"))
     for pair in (recovery or {}).get("pair_checks", [])[:30]:
-        lines.append(f"- GSC {pair['state']} · {safe(pair['source_url'])} → {safe(pair['target_url'])}"
-                     + " · " + ", ".join(safe(u) for u in pair["current_targets"][:3]))
+        current = ", ".join(safe(u) for u in pair["current_targets"][:3]) if pair["state"] == "changed" else ""
+        lines.append(f"- GSC {label(pair['state'])} · {safe(pair['source_url'])} → {safe(pair['target_url'])}"
+                     + (" · " + current if current else ""))
     lines.append("## " + tr("Brand mentions", "브랜드 언급"))
     if data["mentions"]:
         counts = data["mentions"]["counts"]
@@ -248,13 +347,14 @@ def render(data):
         lines.append(tr("No candidate pages", "후보 페이지 없음"))
     lines.append("## " + tr("Sitemap samples", "사이트맵 표본"))
     if data["own"]:
-        lines.append(f"- {data['site']} · {data['own']['url_count']} URLs"
-                     + (" · partial" if data["own"]["partial"] else ""))
+        lines.append(f"- {data['site']} · {data['own']['url_count']}" + tr(" URLs", "개 URL")
+                     + (" · " + label("partial") if data["own"]["partial"] else ""))
     if not data["sitemaps"]:
         lines.append(tr("No usable competitor inventory", "비교 가능한 경쟁사 사이트맵 없음"))
     for report in data["sitemaps"]:
         other = report["competitor"]
-        lines.append(f"- {other['host']} · {other['url_count']} URLs · {report['comparison']}")
+        lines.append(f"- {other['host']} · {other['url_count']}" + tr(" URLs", "개 URL")
+                     + " · " + label(report["comparison"]))
         if report["comparison"] in ("partial", "sample"):
             lines.append("  - " + tr("Rival-only sample paths ", "경쟁사 표본에만 있는 경로 ")
                          + str(len(report["competitor_only_paths"])))
@@ -262,16 +362,20 @@ def render(data):
     lines.append("## " + tr("Resource ideas to validate", "검증이 필요한 무료 도구 및 콘텐츠 아이디어"))
     if not data["ideas"]:
         lines.append(tr("Insufficient URL evidence", "판단할 URL 근거 부족"))
-    if data["ideas"] and data["ideas"][0]["basis"] == "path":
-        lines.append(tr("Based on URL labels only. Verify the pages first.",
-                        "URL 표기만으로 추정한 후보입니다. 페이지 내용을 먼저 확인하세요."))
-    for idea in data["ideas"]:
-        lines.append(f"{idea['priority']}. {safe(idea['title'])} · {safe(idea['effort'])}")
+    if len(data["ideas"]) > 10:
+        lines.append(tr("Showing the first 10. Total in JSON · ", "상위 10개 표시 · JSON 전체 후보 수 ")
+                     + str(len(data["ideas"])))
+    for idea in data["ideas"][:10]:
+        lines.append(f"{idea['priority']}. {safe(idea['title'])} · {safe(label(idea['effort']))}")
+        if idea["basis"] == "path":
+            lines.append("   - " + tr("Based on URL labels only. Verify the pages first.",
+                                      "URL 표기만으로 추정한 후보입니다. 페이지 내용을 먼저 확인하세요."))
         lines.append(f"   - {safe(idea['input'])} → {safe(idea['output'])}")
         lines.extend("   - " + safe(idea[key]) for key in ("value", "test", "source_url"))
     if data["notes"]:
         lines.append("## " + tr("Coverage limits", "조사 범위 제한"))
-        lines.extend("- " + safe(note) for note in data["notes"])
+        for note in data["notes"]:
+            lines.append("- " + safe(" · ".join(label(part) for part in note.split(" · "))))
     return "\n\n".join(lines) + "\n"
 
 

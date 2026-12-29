@@ -37,7 +37,7 @@ class ResearchTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name, fn in [("sitemaps.fetch", sitemap), ("verify_links.fetch", html),
+        for name, fn in [("time.sleep", lambda delay: None), ("sitemaps.fetch", sitemap), ("verify_links.fetch", html),
                          ("reclaim.probe", probe)]:
             obj = patch("scripts.research." + name, side_effect=fn)
             setattr(self, name.split(".")[0], obj.start())
@@ -116,3 +116,78 @@ class ResearchTests(unittest.TestCase):
         data = research.destinations(imported, None, [])
         self.assertEqual({r["url"] for r in data["destinations"]}, {base + "/", NEW, NEW + "/"})
         self.assertEqual(self.reclaim.call_count, 3)
+
+    def test_rank_verified_pages_before_applying_cap(self):
+        popular = "https://studio.example/zzz"
+        noise = [dict(href=f"https://studio.example/a{i}") for i in range(25)]
+        pages = [dict(url=f"https://journal.example/{i}", state="live",
+                      links=[dict(href=popular)] + (noise * 12 if not i else [])) for i in range(10)]
+        historical = "https://studio.example/yyy"
+        data = research.destinations(dict(site=HOST, targets=[historical], incoming_links={historical: 600}),
+                                     dict(site=HOST, pages=pages), [])
+        self.assertEqual(self.reclaim.call_count, 20)
+        self.assertEqual([r["url"] for r in data["destinations"][:2]], [historical, popular])
+        self.assertEqual(len(data["excluded"]), 7)
+
+    def test_competitors_overlapping_and_invalid_do_not_abort(self):
+        rivals = ["rival.example", "www.rival.example", "docs.rival.example", "bad host",
+                  "www.studio.example", "second.example", "third.example", "fourth.example"]
+        data = research.run(HOST, dict(competitors=rivals, sources=[SOURCE]), self.root / "rivals")
+        self.assertEqual(data["competitors"], ["rival.example", "second.example", "third.example"])
+        self.assertEqual(data["audit"]["counts"]["live"], 1)
+        self.assertEqual(len(data["sitemaps"]), 3)
+        self.assertTrue(data["notes"])
+
+    def test_sitemap_ideas_survive_search_and_reviewed_briefs(self):
+        pricing = "https://rival.example/pricing"
+        brief = dict(source_url=pricing, title="Cost model", input="Users", output="Price",
+                     effort="Low", value="Transparent pricing", test="Check one user")
+        for i, briefs in enumerate([[], [brief, brief]]):
+            data = research.run(HOST, dict(competitors=["rival.example"], resources=[pricing],
+                                briefs=briefs), self.root / f"merged{i}")
+            self.assertEqual([r["basis"] for r in data["ideas"]], ["page"] * i + ["path"])
+            self.assertEqual(data["ideas"][-1]["priority"], i+1)
+            self.assertIn("contrast checker", (self.root / f"merged{i}" / "report.md").read_text())
+
+    def test_bare_and_www_destinations_without_expanding_to_subdomains(self):
+        for site, alias in [(HOST, "www." + HOST), ("www." + HOST, HOST)]:
+            def page(url, target, info):
+                info.update(status=200)
+                return (f'<html><body>Studio Kit <a href="https://{alias}/old">Go</a>'
+                        f'<a href="https://docs.{HOST}/ignore">Other</a></body></html>')
+            self.verify_links.side_effect = page
+            data = research.run(site, dict(brand="Studio Kit", sources=[SOURCE]), self.root / site)
+            self.assertEqual(data["mentions"]["counts"]["linked"], 1)
+            self.assertEqual(data["audit"]["pages"][0]["alternate_links"][0]["href"], f"https://{alias}/old")
+            self.assertEqual([r["url"] for r in data["recovery"]["destinations"]], [f"https://{alias}/old"])
+            self.reclaim.assert_called_with(f"https://{alias}/old", alias)
+            self.assertNotIn("missing", (self.root / site / "report.md").read_text())
+
+    def test_alternate_recovery_can_feed_weekly_report_but_unrelated_host_cannot(self):
+        home = self.root / "history"
+        site = "www." + HOST
+        project.init(home, dict(site=site))
+        data = research.run(site, dict(brand="Studio Kit", sources=[SOURCE]), self.root / "run")
+        path = self.root / "recovery.json"
+        project.save(path, data["recovery"])
+        folder = weekly_report.build(home, date(2026, 1, 1), recovery=path)
+        self.assertIn("1 reachable", (folder / "report.md").read_text())
+        data["recovery"]["destinations"][0]["url"] = "https://unrelated.example/"
+        bad = self.root / "bad.json"
+        project.save(bad, data["recovery"])
+        with self.assertRaisesRegex(ValueError, "destination host mismatch"):
+            weekly_report.build(home, date(2026, 1, 2), recovery=bad)
+
+    def test_rate_limit_stops_same_host_and_keeps_other_work(self):
+        self.reclaim.side_effect = lambda url, host: dict(url=url, status=429, state="unknown")
+        notes = []
+        data = research.destinations(dict(site=HOST, targets=[OLD, NEW]), None, notes)
+        self.assertEqual(self.reclaim.call_count, 1)
+        self.assertEqual(data["counts"]["unknown"], 1)
+        self.assertEqual(len(data["excluded"]), 1)
+        self.assertIn("429", str(notes))
+
+    def test_technical_data_tutorials_are_not_datasets(self):
+        rows = research.ideas.suggest(["https://rival.example/tutorial/extra-data-types/",
+                                       "https://rival.example/advanced/stream-data/"], [], "en")
+        self.assertNotIn("research", [r["kind"] for r in rows])

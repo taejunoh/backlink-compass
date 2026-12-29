@@ -58,6 +58,21 @@ class MentionTests(unittest.TestCase):
         for text in ("스튜디오 키트박스", "스튜디오 키트에서부터가족", "큰스튜디오 키트", "Studio Kit이름"):
             self.assertEqual(self.page(text)["state"], "absent", text)
 
+    def test_compound_particles_on_korean_and_english_names(self):
+        for name, suffix in (("스튜디오 키트", "와는"), ("Studio Kit", "과도"),
+                             ("Studio-Kit", "보다는"), ("스튜디오 키트", "만으로도"),
+                             ("StudioKit", "에서부터는"), ("Studio Kits", "와도")):
+            with self.subTest(name=name, suffix=suffix):
+                row = self.page(f"{name}{suffix} 비교해 보세요.")
+                self.assertEqual(row["state"], "unlinked")
+                self.assertEqual(row["match"], name)
+        self.assertEqual(self.page('<a href="/go">Studio-Kit’s</a> guide')["state"], "unlinked")
+        self.assertEqual(self.page('<a href="https://studio.example">스튜디오 키트</a>와는 달라요.')["state"],
+                         "linked")
+        for text in ("스튜디오 키트와는별개", "StudioKit과도기", "Studio Kits와도2",
+                     "Studio-Kitten", "Studio-KitsPlus", "Studio Kit와는X"):
+            self.assertEqual(self.page(text)["state"], "absent", text)
+
     def test_english_hyphens_possessives_and_regular_plurals(self):
         for text in ("Studio-Kit’s plans", "Studio Kit's pricing", "Studio‑Kits", "Studio Kits’ reviews",
                      "STUDIO KITS", "StudioKit's documentation"):
