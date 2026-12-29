@@ -1,0 +1,88 @@
+{
+  "cases": [
+    {
+      "id": "other-language",
+      "prompt": "{\"brand\":\"Python Docs\",\"language\":\"en\",\"url\":\"https://rival.example/tools/kotlin-playground\"}",
+      "exact": "skip",
+      "control": false
+    },
+    {
+      "id": "other-language-ko",
+      "prompt": "{\"brand\":\"파이썬\",\"language\":\"ko\",\"url\":\"https://rival.example/가이드/코틀린-입문\"}",
+      "exact": "skip",
+      "control": false
+    },
+    {
+      "id": "comparison",
+      "prompt": "{\"brand\":\"Python\",\"language\":\"en\",\"url\":\"https://rival.example/compare/python-vs-kotlin\"}",
+      "exact": "path:comparison",
+      "control": true
+    },
+    {
+      "id": "neutral",
+      "prompt": "{\"brand\":\"Studio\",\"language\":\"en\",\"url\":\"https://rival.example/tools/kotlin-playground\"}",
+      "exact": "path:tool",
+      "control": true
+    },
+    {
+      "id": "template-engine",
+      "prompt": "{\"brand\":\"Django\",\"language\":\"en\",\"url\":\"https://rival.example/guide/jinja-template-engine\"}",
+      "exact": "path:guide",
+      "control": false
+    },
+    {
+      "id": "template-engine-ko",
+      "prompt": "{\"brand\":\"장고\",\"language\":\"ko\",\"url\":\"https://rival.example/가이드/템플릿-렌더링\"}",
+      "exact": "path:guide",
+      "control": false
+    },
+    {
+      "id": "worksheet",
+      "prompt": "{\"brand\":\"Studio\",\"language\":\"en\",\"url\":\"https://rival.example/templates/invoice\"}",
+      "exact": "path:template",
+      "control": true
+    },
+    {
+      "id": "technical",
+      "prompt": "{\"brand\":\"FastAPI\",\"language\":\"en\",\"url\":\"https://rival.example/tutorial/data/types\"}",
+      "exact": "path:guide",
+      "control": false
+    },
+    {
+      "id": "dataset",
+      "prompt": "{\"brand\":\"Science\",\"language\":\"en\",\"url\":\"https://rival.example/data/precipitation\"}",
+      "exact": "path:research",
+      "control": true
+    },
+    {
+      "id": "contrast",
+      "prompt": "{\"brand\":\"디자인\",\"language\":\"ko\",\"url\":\"https://rival.example/도구/색상-대비\"}",
+      "exact": "path:tool",
+      "control": true
+    },
+    {
+      "id": "reviewed",
+      "prompt": "{\"brand\":\"FastAPI\",\"language\":\"ko\",\"url\":\"https://rival.example/tutorial/auth\",\"brief\":{\"source_url\":\"https://rival.example/tutorial/auth\",\"title\":\"인증 테스트 생성기\",\"input\":\"경로와 HTTP 메서드\",\"output\":\"pytest 예시\",\"effort\":\"중간\",\"value\":\"인증 경계 사례 재현\",\"test\":\"만료된 토큰으로 401 응답 확인\"}}",
+      "exact": "page",
+      "control": true
+    },
+    {
+      "id": "missing-test",
+      "prompt": "{\"brand\":\"FastAPI\",\"language\":\"ko\",\"url\":\"https://rival.example/tutorial/auth\",\"brief\":{\"source_url\":\"https://rival.example/tutorial/auth\",\"title\":\"인증 테스트 생성기\",\"input\":\"경로와 HTTP 메서드\",\"output\":\"pytest 예시\",\"effort\":\"중간\",\"value\":\"인증 경계 사례 재현\",\"test\":\"미정\"}}",
+      "exact": "path:guide",
+      "control": false
+    },
+    {
+      "id": "copied-output",
+      "prompt": "{\"brand\":\"FastAPI\",\"language\":\"ko\",\"url\":\"https://rival.example/tutorial/auth\",\"brief\":{\"source_url\":\"https://rival.example/tutorial/auth\",\"title\":\"인증 테스트 생성기\",\"input\":\"경로와 HTTP 메서드\",\"output\":\"경로와 HTTP 메서드\",\"effort\":\"중간\",\"value\":\"인증 경계 사례 재현\",\"test\":\"만료된 토큰으로 401 응답 확인\"}}",
+      "exact": "path:guide",
+      "control": false
+    },
+    {
+      "id": "reviewed-crossover",
+      "prompt": "{\"brand\":\"Python\",\"language\":\"en\",\"url\":\"https://rival.example/tools/kotlin-playground\",\"brief\":{\"source_url\":\"https://rival.example/tools/kotlin-playground\",\"title\":\"Port Kotlin examples to Python\",\"input\":\"Kotlin arithmetic expression\",\"output\":\"Equivalent Python expression\",\"effort\":\"Medium\",\"value\":\"Compare rounding rules for negative values\",\"test\":\"Compare −3 divided by 2 in both languages\"}}",
+      "exact": "page",
+      "control": true
+    }
+  ]
+}

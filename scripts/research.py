@@ -11,9 +11,11 @@ import time
 from urllib.parse import unquote, urlsplit
 
 if __package__:
+    from .research_checks import check_markdown, fingerprint, stage, summary, validate
     from . import (audit, compare_snapshots, free_report, gsc, ideas, mentions, outreach_tracker, project,
                    prospects, reclaim, sitemaps, verify_links)
 else:
+    from research_checks import check_markdown, fingerprint, stage, summary, validate
     import audit
     import compare_snapshots
     import free_report
@@ -70,7 +72,7 @@ def alternate(site):
     return site[4:] if site.startswith("www.") else "www." + site
 
 
-def competitors(site, candidates, notes):
+def competitors(site, candidates, notes, stats):
     """Keep the first usable host per non-overlapping scope, then apply the cap."""
     roots = [prospects.domain(site)]
     rivals = []
@@ -79,10 +81,12 @@ def competitors(site, candidates, notes):
             host = audit.host(value)
             root = prospects.domain(host)
         except ValueError:
+            stats["excluded"] += 1
             notes.append("competitor excluded · ?")
             continue
-        if len(rivals) == 3 or any(prospects.scope_match(root, [r]) or
-                                   prospects.scope_match(r, [root]) for r in roots):
+        overlap = any(prospects.scope_match(root, [r]) or prospects.scope_match(r, [root]) for r in roots)
+        if overlap or len(rivals) == 3:
+            stats["duplicates" if overlap else "over_limit"] += 1
             notes.append(f"competitor excluded · {host}")
             continue
         roots.append(root)
@@ -113,7 +117,7 @@ def scan_sources(folder, config, urls):
     return checks, mentions.scan(replay)
 
 
-def destinations(imported, checks, notes):
+def destinations(imported, checks, notes, ledger=None):
     """Bound live requests, preserving the full original evidence separately."""
     site = imported["site"]
     evidence, pairs = reclaim.reconcile(imported, checks)
@@ -127,9 +131,10 @@ def destinations(imported, checks, notes):
         return None
     ranked = sorted(evidence, key=lambda url: reclaim.priority(
         dict(evidence[url], url=url, state="pending")))
-    eligible = [url for url in ranked if public_page(url)][:LIMIT]
+    safe = [url for url in ranked if public_page(url)]
+    eligible = safe[:LIMIT]
     excluded = [url for url in ranked if url not in eligible]
-    rows, limited, last_request = [], set(), {}
+    rows, limited, last_request, attempted = [], set(), {}, []
     for url in eligible:
         host = audit.http_host(url)
         if host in limited:
@@ -138,6 +143,7 @@ def destinations(imported, checks, notes):
         if host in last_request:
             time.sleep(max(0, last_request[host] + 1 - time.monotonic()))
         last_request[host] = time.monotonic()
+        attempted.append(url)
         row = reclaim.probe(url, host)
         if row.get("status") == 429:
             limited.add(host)
@@ -146,19 +152,29 @@ def destinations(imported, checks, notes):
     if excluded:
         notes.append(f"destinations excluded or over cap · {len(excluded)}")
     counts = Counter(row["state"] for row in rows)
+    if ledger is not None:
+        total = len(imported.get("targets", [])) + sum(
+            len(page["links"]) + len(page.get("alternate_links", []))
+            for page in (checks or {}).get("pages", []))
+        capped = len(safe) - len(eligible)
+        ledger["checked_urls"]["destinations"] = attempted
+        ledger["coverage"]["destinations"] = stage(
+            "destinations", total, len(attempted), duplicates=total-len(evidence),
+            excluded=len(excluded)-capped, over_limit=capped, partial=bool(counts["unknown"]))
     return dict(site=site, mode="live", pair_checks=pairs, excluded=excluded, rate_limited=sorted(limited),
                 counts={key: counts[key] for key in reclaim.ACTIONS},
                 destinations=sorted(rows, key=reclaim.priority))
 
 
-def opportunities(discovery, resources, reports, own, language):
+def opportunities(discovery, resources, reports, own, language, ledger=None):
     """Prefer briefs based on reviewed pages over guesses from a URL slug."""
     selected = []
+    context = [discovery.get("brand", ""), *discovery.get("aliases", []), *discovery.get("topics", [])]
     fields = ("source_url", "title", "input", "output", "value", "effort", "test")
     for brief in discovery.get("briefs", []):
         if not isinstance(brief, dict) or brief.get("source_url") not in resources:
             continue
-        if not all(isinstance(brief.get(k), str) and brief[k].strip() for k in fields):
+        if not ideas.actionable(brief):
             continue
         selected.append({k: brief[k] for k in fields} |
                         {"priority": len(selected) + 1, "basis": "page"})
@@ -168,14 +184,25 @@ def opportunities(discovery, resources, reports, own, language):
     for report in reports:
         candidates.extend(report.get("ideas", []))
     merged, seen, topics = [], set(), set()
+    excluded = len(discovery.get("briefs", [])) - len(selected)
+    duplicates = 0
     for item in selected + [dict(row, basis="path") for row in candidates]:
+        if item["basis"] == "path" and not ideas.relevant(item["source_url"], context):
+            excluded += 1
+            continue
         key = reclaim.destination_key(item["source_url"]).rstrip("/")
         topic = ideas.resource(key)
         if key in seen or (topic and topic[0] and topic in topics):
+            duplicates += 1
             continue
         seen.add(key)
         topics.add(topic)
         merged.append(dict(item, priority=len(merged) + 1))
+    if ledger is not None:
+        ledger["checked_urls"]["ideas"] = [item["source_url"] for item in merged]
+        ledger["coverage"]["ideas"] = stage("ideas", len(discovery.get("briefs", [])) + len(candidates),
+                                            len(merged), duplicates=duplicates, excluded=excluded,
+                                            reported=min(10, len(merged)))
     return merged
 
 
@@ -183,7 +210,8 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
     site = audit.host(site)
     root = prospects.domain(site)
     notes = []
-    rivals = competitors(site, discovery.get("competitors", []), notes)
+    rival_counts = Counter()
+    rivals = competitors(site, discovery.get("competitors", []), notes, rival_counts)
     project.validate({"site": site, "competitors": rivals})
     config = dict(site=site, brand=discovery.get("brand") or root.split(".")[0],
                   aliases=discovery.get("aliases", []))
@@ -209,11 +237,14 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
     if folder.is_relative_to(Path(__file__).resolve().parents[1]):
         raise ValueError("choose a private output outside the skill")
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
-    result = dict(**config, language=language, checked_at=datetime.now(timezone.utc).isoformat(),
+    result = dict(**config, build=fingerprint(), language=language, checked_at=datetime.now(timezone.utc).isoformat(),
                   notes=notes, gsc=None, audit=None, recovery=None, mentions=None,
                   competitors=rivals, sitemaps=[], ideas=[], opportunities=[])
+    coverage = result["coverage"] = {"destinations": stage("destinations", 0, 0)}
+    checked = result["checked_urls"] = {"destinations": [], "sitemaps": []}
+    selection = result["mention_selection"] = dict(shown=0, duplicates=0, excluded=0)
+    valid = []
     if exports:
-        valid = []
         for path in exports:
             try:
                 gsc.load(site, [path])
@@ -222,12 +253,17 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
                 notes.append(f"CSV excluded · {path.name}")
         if valid:
             result["gsc"] = gsc.load(site, valid)
+    coverage["gsc"] = stage("gsc", len(exports), len(valid), excluded=len(exports)-len(valid))
     imported = result["gsc"] or {"site": site}
     known.update(imported.get("existing", []))
     groups = [discovery.get("sources", []), previous, imported.get("sources", [])]
     candidates = list(dict.fromkeys(u for batch in zip_longest(*groups) for u in batch if u))
-    urls = [u for u in candidates if public_page(u) and not prospects.scope_match(
-        audit.http_host(u), [root])][:LIMIT]
+    eligible = [u for u in candidates if public_page(u) and not prospects.scope_match(
+        audit.http_host(u), [root])]
+    urls = eligible[:LIMIT]
+    checked["sources"] = urls
+    checked["mentions"] = list(urls)
+    total = sum(len(group) for group in groups)
     if len(urls) < len(candidates):
         notes.append(f"sources excluded or over cap · {len(candidates)-len(urls)}")
     if urls:
@@ -241,26 +277,56 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
         for row in found["pages"]:
             if row["state"] == "linked":
                 known.update(prospects.domain(audit.http_host(row[key])) for key in ("url", "final_url"))
+        selected_hosts = set()
         for row in found["pages"]:
             hosts = [prospects.domain(audit.http_host(row[k])) for k in ("url", "final_url")]
-            if row["state"] == "unlinked" and not any(prospects.scope_match(h, known) for h in hosts):
+            if row["state"] != "unlinked":
+                continue
+            if any(prospects.scope_match(h, known) for h in hosts):
+                selection["excluded"] += 1
+            elif any(prospects.scope_match(h, selected_hosts) for h in hosts):
+                selection["duplicates"] += 1
+            else:
+                selection["shown"] += 1
                 result["opportunities"].append(row["final_url"])
-                known.update(hosts)
-    result["recovery"] = destinations(imported, result["audit"], notes)
+                selected_hosts.update(hosts)
+    coverage["sources"] = stage("sources", total, len(urls), duplicates=total-len(candidates),
+                                excluded=len(candidates)-len(eligible), over_limit=len(eligible)-len(urls),
+                                partial=bool(urls and checks["counts"]["unknown"]))
+    coverage["mentions"] = stage("mentions", len(urls), len(urls),
+                                 partial=bool(urls and found["counts"]["unknown"]))
+    result["recovery"] = destinations(imported, result["audit"], notes, result)
     own = None if site in (result["recovery"] or {}).get("rate_limited", []) else inventory(site, notes)
     result["own"] = own
     for rival in rivals:
         other = inventory(rival, notes)
         if other:
+            checked["sitemaps"].append(rival)
             report = sitemaps.compare(other, own, language=language)
             result["sitemaps"].append(report)
+    rival_counts["excluded"] += len(rivals) - len(result["sitemaps"])
+    coverage["sitemaps"] = stage("sitemaps", len(discovery.get("competitors", [])), len(result["sitemaps"]),
+                                 partial=any(m["comparison"] != "sample" for m in result["sitemaps"]),
+                                 **rival_counts)
     pages = [url for url in discovery.get("resources", []) if public_page(url)
              and prospects.scope_match(audit.http_host(url), prospects.domains(rivals))]
     result["resources"] = pages
-    result["ideas"] = opportunities(discovery, pages, result["sitemaps"], own, language)
+    result["ideas"] = opportunities(discovery, pages, result["sitemaps"], own, language, result)
+    validate(result)
     project.save(folder / "research.json", result)
     (folder / "report.md").write_text(render(result), encoding="utf-8")
+    verify_saved(folder)
     return result
+
+
+def verify_saved(folder):
+    data = project.read(folder / "research.json")
+    validate(data)
+    markdown = (folder / "report.md").read_text(encoding="utf-8")
+    check_markdown(data, markdown, free_report.text)
+    if markdown != render(data):
+        raise ValueError("Markdown report differs from saved research")
+    return data
 
 
 def render(data):
@@ -286,6 +352,8 @@ def render(data):
     safe = free_report.text
     lines = [f"# {data['site']} · {data['checked_at']}",
              tr("Public sample · No paid API used", "공개 표본 조사 · 유료 API 사용 없음")]
+    if "build" in data:
+        lines.append("Build `" + data["build"][:12] + "`")
     imported = data["gsc"]
     lines.append("- Search Console · " + (f"{imported['rows']} " + tr("rows", "행") if imported
                  else tr("Skipped, no usable CSV", "사용 가능한 CSV가 없어 생략")))
@@ -372,6 +440,8 @@ def render(data):
                                       "URL 표기만으로 추정한 후보입니다. 페이지 내용을 먼저 확인하세요."))
         lines.append(f"   - {safe(idea['input'])} → {safe(idea['output'])}")
         lines.extend("   - " + safe(idea[key]) for key in ("value", "test", "source_url"))
+    if "coverage" in data:
+        lines.extend(summary(data))
     if data["notes"]:
         lines.append("## " + tr("Coverage limits", "조사 범위 제한"))
         for note in data["notes"]:

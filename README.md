@@ -199,6 +199,10 @@ The DataForSEO intersection endpoint returned HTTP 402 before execution due to i
 
 ## Development
 
+Use the [release checklist](references/release-checks.md) for fresh English and Korean domain runs. The offline suite uses simulated discovery and public responses. The automatic report reconciles collected, duplicate, excluded, capped, processed and reported items for all six checks. A separate [CSV fixture tool](references/gsc.md) validates a private export locally and writes a synthetic regression sample. Never commit raw exports.
+
+The [bilingual idea cases](examples/idea-quality.json) check obvious topic conflicts, template engines, technical data tutorials and incomplete briefs. Passing the examples does not establish relevance across industries. Review the underlying pages before acting.
+
 ```sh
 python3 -B -m unittest discover -s tests -v
 ```

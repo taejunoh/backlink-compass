@@ -77,6 +77,44 @@ def brief(kind, topic):
     return BRIEFS[kind]
 
 
+# Restrict only known, conflicting programming-language evidence. A generic
+# product name or an ambiguous resource URL is not a reason to drop a lead.
+LANGUAGES = {
+    "python": "python 파이썬", "kotlin": "kotlin 코틀린", "java": "java 자바",
+    "javascript": "javascript 자바스크립트", "typescript": "typescript 타입스크립트",
+    "ruby": "ruby 루비", "rust": "rust 러스트", "php": "php", "scala": "scala 스칼라",
+}
+NAMES = {word: family for family, labels in LANGUAGES.items() for word in labels.split()}
+PLACEHOLDERS = {"tbd", "todo", "n/a", "none", "unknown", "미정", "없음", "추후", "-", "?"}
+
+
+def relevant(url, context):
+    """Reject a clear topic mismatch for path-only suggestions."""
+    def subjects(text):
+        normalized = unicodedata.normalize("NFKC", text).casefold()
+        return {NAMES[word] for word in re.findall(r"[^\W_]+", normalized) if word in NAMES}
+
+    expected = subjects(" ".join(value for value in context if isinstance(value, str)))
+    actual = subjects(unquote(urlsplit(url).path))
+    return not expected or not actual or bool(expected & actual)
+
+
+def actionable(brief):
+    """Check minimal brief quality. The caller verifies the evidence URL."""
+    if not isinstance(brief, dict):
+        return False
+    fields = {}
+    for key in ("source_url", "title", "input", "output", "effort", "value", "test"):
+        value = brief.get(key)
+        if not isinstance(value, str):
+            return False
+        value = " ".join(value.casefold().split())
+        if not value or value in PLACEHOLDERS:
+            return False
+        fields[key] = value
+    return len({fields[k] for k in ("input", "output", "test")}) == 3
+
+
 def resource(url):
     path = unicodedata.normalize("NFKC", unquote(urlsplit(url).path)).casefold()
     kind = None
@@ -93,7 +131,13 @@ def resource(url):
                     continue
                 words.append(token[:-len(suffix)])
                 token = suffix
-            if token == "data" and part != "data":
+            # In a developer guide, data types and template engines are
+            # implementation subjects, not downloadable datasets or forms.
+            if kind == "guide" and token in {"template", "templates", "템플릿"} and re.search(
+                    r"(?:jinja|rendering|engine|렌더링|엔진)", path):
+                words.append(token)
+                continue
+            if token == "data" and (part != "data" or kind == "guide"):
                 words.append(token)
                 continue
             kind = KINDS[token]
