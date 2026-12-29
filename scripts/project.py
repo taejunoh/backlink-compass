@@ -40,8 +40,8 @@ def validate(config):
     readiness(config)
     require(type(config.get("use_dr_grid", False)) is bool, "use_dr_grid must be boolean")
     site = host(config["site"])
-    rivals = sorted(domains(config["competitors"]))
-    require(1 <= len(rivals) <= 10, "provide 1–10 competitors")
+    rivals = sorted(domains(config.get("competitors", [])))
+    require(len(rivals) <= 10, "provide at most 10 competitors")
     for a, b in combinations([domain(site), *rivals], 2):
         require(not scope_match(a, [b]) and not scope_match(b, [a]), "overlapping domains")
     known = sorted(set(domains(config.get("existing", []))))

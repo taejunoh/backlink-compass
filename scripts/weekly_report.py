@@ -9,10 +9,11 @@ import sqlite3
 import tempfile
 
 if __package__:
-    from . import (compare_snapshots, outreach_tracker, project, prospects,
+    from . import (compare_snapshots, free_report, outreach_tracker, project, prospects,
                    score_prospects, treg_import)
 else:
     import compare_snapshots
+    import free_report
     import outreach_tracker
     import project
     import prospects
@@ -41,8 +42,10 @@ def render(run):
             lines.append(f"- {' + '.join(page['targets'])}: {page['returned']} of {page['total']} "
                          f"rows. Own site excluded by provider: {page['site_excluded_in_request']}.")
         lines.append("Limited samples cannot establish absence. First seen means new to this project.")
-    lines += ["", f"Imported MCP charges this run: {run['cost_usd'] or 'unavailable'}"
-              + (" USD." if run["cost_usd"] else "."), "", "## Next publishers", ""]
+    lines.extend(run["free_summary"])
+    if run["cost_usd"] is not None:
+        lines += ["", f"Imported MCP charges this run: {run['cost_usd']} USD."]
+    lines += ["", "## Next publishers", ""]
     picks = [row for row in run["candidates"] if row["eligible"]][:5]
     if not picks:
         lines.append("No reviewed, unsuppressed publishers ready for a draft.")
@@ -88,8 +91,9 @@ def render(run):
     return "\n".join(lines) + "\n"
 
 
-def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=None):
-    if not any((gaps, mcp, exports, audit)) and not (root / "outreach.sqlite3").is_file():
+def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=None,
+          gsc=None, recovery=None, mentions=None, sitemap=None):
+    if not any((gaps, mcp, exports, audit, gsc, recovery, mentions, sitemap)) and not (root / "outreach.sqlite3").is_file():
         raise ValueError("provide prospect data, an audit or outreach history")
     config = project.validate(project.read(root / "config.json"))
     site = config["site"]
@@ -99,12 +103,17 @@ def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=
     last = project.read(paths[-1] / "run.json") if paths else {}
     if last and (last["site"] != site or last["profile"]["competitors"] != config["competitors"]):
         raise ValueError("site or competitor scope changed; initialize a separate project")
-    rivals, existing = config["competitors"], config["existing"]
+    free = free_report.load(config, gsc=gsc, recovery=recovery, mentions=mentions, sitemap=sitemap)
+    gsc_hosts = sorted(set(last.get("gsc_hosts", [])) | set(free.get("gsc", {}).get("existing", [])))
+    existing = sorted(set(config["existing"] + gsc_hosts))
+    rivals = config["competitors"]
+    if not rivals and any((gaps, exports, mcp)):
+        raise ValueError("competitor research requires a competitor profile")
     if sum(bool(x) for x in (gaps, mcp, exports)) > 1:
         raise ValueError("choose one prospect source")
     result = None
     if mcp:
-        result = treg_import.load_calls(config, mcp)
+        result = treg_import.load_calls({**config, "existing": existing}, mcp)
     elif exports:
         result = score_prospects.from_csv(site, rivals, existing, exports)
     elif gaps:
@@ -133,7 +142,11 @@ def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=
         baseline = changes.pop("baseline")
     linked = {score_prospects.url_host(p[key]) for p in (baseline or {}).get("pages", [])
               if p["state"] == "live" for key in ("url", "final_url") if p.get(key)}
+    linked.update(score_prospects.url_host(item[key])
+                  for item in free.get("mentions", {}).get("pages", []) if item["state"] == "linked"
+                  for key in ("url", "final_url"))
     blocked = outreach_tracker.blocked(root)
+    summary = free_report.summarize(free, blocked | linked | set(existing))
     review_by_host = {prospects.domain(k): v for k, v in reviews.items()}
     for row in ranked:
         if config.get("use_dr_grid"):
@@ -158,6 +171,7 @@ def build(root, day, *, gaps=None, mcp=None, exports=None, evidence=None, audit=
     seen = {row["domain"] for row in ranked}
     start = (day - timedelta(days=6)).isoformat()
     run = dict(site=site, profile=config, date=day.isoformat(), start=start,
+               free=free, free_summary=summary, gsc_hosts=gsc_hosts,
                previous=last.get("date"), known=sorted(known | seen), first_seen=sorted(seen-known),
                candidates=ranked, coverage=result["coverage"] if result else None,
                evidence=reviews, audit=checks, baseline=baseline, changes=changes,
@@ -185,10 +199,13 @@ if __name__ == "__main__":
     src.add_argument("--csv", nargs="+", type=Path)
     cli.add_argument("--evidence", type=Path)
     cli.add_argument("--audit", type=Path)
+    for flag in ("gsc", "recovery", "mentions", "sitemap"):
+        cli.add_argument("--" + flag, type=Path, help="JSON report from the corresponding free tool")
     args = cli.parse_args()
     try:
         dest = build(args.root, args.date, gaps=args.gaps, mcp=args.mcp, exports=args.csv,
-                     evidence=args.evidence, audit=args.audit)
+                     evidence=args.evidence, audit=args.audit, gsc=args.gsc,
+                     recovery=args.recovery, mentions=args.mentions, sitemap=args.sitemap)
         print(dest / "report.md")
     except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError, csv.Error,
             sqlite3.Error, InvalidOperation) as exc:

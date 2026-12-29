@@ -1,0 +1,10 @@
+{
+  "site": "studio.example",
+  "brand": "Studio Kit",
+  "aliases": ["StudioKit"],
+  "pages": [
+    {"url": "https://review.example/design", "status": 200, "html": "mention-text.html"},
+    {"url": "https://tools.example/resources", "status": 200, "html": "mention-link.html"},
+    {"url": "https://news.example/guide", "status": 403}
+  ]
+}

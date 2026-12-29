@@ -1,0 +1,102 @@
+"""Validate free research outputs and summarize them for the project history."""
+from collections import Counter
+from html import escape
+
+if __package__:
+    from . import audit, project, prospects
+else:
+    import audit
+    import project
+    import prospects
+
+
+def load(config, *, gsc=None, recovery=None, mentions=None, sitemap=None):
+    site = config["site"]
+    data = {}
+    for key, path in (("gsc", gsc), ("recovery", recovery), ("mentions", mentions)):
+        if path:
+            item = project.read(path)
+            if item["site"] != site:
+                raise ValueError(f"{key} site mismatch")
+            data[key] = item
+    if gsc:
+        item = data["gsc"]
+        item["existing"] = prospects.domains(item["existing"])
+        if any(audit.http_host(url) != site for url in item["targets"]):
+            raise ValueError("GSC target host mismatch")
+        for url in item["sources"]:
+            audit.http_host(url)
+    if recovery:
+        for row in data["recovery"]["destinations"]:
+            if audit.http_host(row["url"]) != site:
+                raise ValueError("destination host mismatch")
+    if mentions:
+        for row in data["mentions"]["pages"]:
+            audit.http_host(row["url"])
+            audit.http_host(row["final_url"])
+            if row["state"] not in ("linked", "unlinked", "unknown", "absent", "own"):
+                raise ValueError("unknown mention state")
+    if sitemap:
+        report = project.read(sitemap)
+        if report["own"] and report["own"]["host"] != site:
+            raise ValueError("own sitemap site mismatch")
+        rival = prospects.domain(report["competitor"]["host"])
+        if not prospects.scope_match(rival, config["competitors"]):
+            raise ValueError("sitemap host outside the competitor list")
+        data["sitemap"] = report
+    return data
+
+
+def text(value):
+    """Keep evidence as plain text, including Markdown image syntax."""
+    value = escape(" ".join(value.split()))
+    return "".join("\\" + c if c in r"\[]*_`" else c for c in value)
+
+
+def summarize(data, blocked):
+    if not data:
+        return []
+    lines = ["", "## Free research", ""]
+    if "gsc" in data:
+        item = data["gsc"]
+        lines.append(f"- Search Console format · Sources: {len(item['sources'])}. "
+                     f"Destinations: {len(item['targets'])}. Known pairs: {len(item['links'])}. "
+                     f"Sources without a known target: {item['coverage']['unpaired_sources']}.")
+    if "recovery" in data:
+        rows = data["recovery"]["destinations"]
+        counts = Counter(r["state"] for r in rows)
+        lines.append(f"- Destinations: {counts['broken']} broken, {counts['redirected']} redirected, "
+                     f"{counts['external_redirect']} changed host, {counts['reachable']} reachable, "
+                     f"{counts['unknown']} unknown.")
+        for row in [r for r in rows if r["state"] == "broken"][:10]:
+            lines.append(f"  - HTTP {row['status']} · {text(row['url'])} · "
+                         f"Known referring pages: {len(row['sources'])}. Review restoration.")
+            lines.extend(f"    - Source: {text(url)}" for url in row["sources"][:3])
+    if "mentions" in data:
+        rows = data["mentions"]["pages"]
+        counts = Counter(r["state"] for r in rows)
+        lines.append(f"- Brand mentions: {counts['unlinked']} unlinked, {counts['linked']} linked, "
+                     f"{counts['unknown']} unknown. Review before drafting.")
+        seen = set()
+        for row in rows:
+            url = row["final_url"]
+            host = prospects.domain(audit.http_host(url))
+            if row["state"] != "unlinked" or host in seen or any(
+                    prospects.scope_match(prospects.domain(audit.http_host(u)), blocked)
+                    for u in (url, row["url"])):
+                continue
+            seen.add(host)
+            lines.append(f"  - Review {text(url)}")
+            if len(seen) == 5:
+                break
+    if "sitemap" in data:
+        report = data["sitemap"]
+        rival = report["competitor"]
+        partial = any(item and item["partial"] for item in (rival, report["own"]))
+        lines.append(f"- Sitemap: {rival['host']} · {rival['url_count']} URLs"
+                     + (" (partial)." if partial else "."))
+        if report["own"]:
+            paths = report["competitor_only_paths"]
+            lines.append(f"  - Paths only in the competitor sample: {len(paths)}.")
+            lines.extend("  - " + text(path) for path in paths[:5])
+    return lines

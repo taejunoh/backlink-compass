@@ -1,7 +1,7 @@
 <h1 align="center">Backlink Compass</h1>
 
-<p align="center"><strong>Find the pages that cite your competitors</strong><br>
-Find shared sources with Treg MCP, verify live links and track outreach in a private project.</p>
+<p align="center"><strong>Find unlinked mentions and broken backlink destinations</strong><br>
+A Codex skill for reviewing backlinks, brand mentions and competitor sitemaps.<br>Start with public pages or local files. No Treg account or API key required.</p>
 
 <p align="center">
   <a href="#install"><img src="assets/install.svg" alt="Install" height="40"></a>
@@ -16,6 +16,29 @@ Find shared sources with Treg MCP, verify live links and track outreach in a pri
 <p align="center"><a href="#agent-support">Compare agent support</a> · <a href="#privacy-and-limits">Privacy and limits</a></p>
 
 ## Demo
+
+Run these commands from the checkout with Python 3.10 or later. The fictional files stay local. The demo creates a temporary project, reads a Search Console CSV, checks destinations against saved HTTP responses, scans mentions and compares two sitemaps.
+
+| Check | What to look for in the report |
+| --- | --- |
+| Search Console import | Three source pages, two known pairs and one unknown destination |
+| Recovery | A 404 at /old-checklist with one known referring page |
+| Brand mentions | One unlinked mention, one linked mention and one inconclusive check |
+| Sitemap comparison | Two paths unique to the competitor inventory |
+
+```sh
+DEMO="$(mktemp -d)"
+python3 -B scripts/project.py "$DEMO/studio" init examples/profile.json
+python3 -B scripts/gsc.py --site studio.example examples/gsc.csv > "$DEMO/links.json"
+python3 -B scripts/reclaim.py "$DEMO/links.json" --statuses examples/statuses.json > "$DEMO/targets.json"
+python3 -B scripts/mentions.py examples/mentions.json > "$DEMO/mentions.json"
+python3 -B scripts/sitemaps.py examples/sitemap-rival.xml --own examples/sitemap-own.xml > "$DEMO/map.json"
+python3 -B scripts/weekly_report.py "$DEMO/studio" --gsc "$DEMO/links.json" \
+  --recovery "$DEMO/targets.json" --mentions "$DEMO/mentions.json" --sitemap "$DEMO/map.json"
+cat "$DEMO"/studio/runs/*/report.md
+```
+
+### Review existing citations
 
 Which publishers already cite two or more of your competitors? In the bundled example, three searches produce two candidates after removing known sources.
 
@@ -69,15 +92,21 @@ mkdir -p "$skills" &&
 
 Start a new Codex session and try the offline demo.
 
-> $backlink-compass Run both bundled demos offline. Explain which publisher to check first and which page we cannot classify.
+> $backlink-compass Run the free demo offline. Show the broken destination, the unlinked mention and the missing sitemap paths.
 
-Backlink Compass is an independent project. For live research, reuse an authenticated [Treg](https://treg.to) MCP connection named `treg`. If absent, connect `https://treg.to/mcp/` in Codex's MCP settings and sign in. The skill never needs a token in a prompt. Saved exports also work without a connector.
+Backlink Compass is an independent project. Only optional provider research uses [Treg](https://treg.to). For that route, reuse an authenticated Treg MCP connection named `treg`. If absent, connect `https://treg.to/mcp/` in Codex's MCP settings and sign in. The skill never needs a token in a prompt. Saved exports also work without a connector.
 
 ## Usage
 
-**Plan an investigation**
+**Find opportunities without paid APIs**
 
-> $backlink-compass Compare studio.example with alpha.example, beta.example and gamma.example. Quote the first 100 shared domains per pair. Do not spend anything.
+> $backlink-compass Use my Search Console Links CSV to check existing backlinks and find dead destinations. Search public pages for my brand, verify unlinked mentions, and compare our sitemap with a competitor’s. Save a weekly report. Do not use Treg or send messages.
+
+Use only the parts you need. A site-only profile works for your own links. Codex can use web search to find mention candidates, or you can supply public URLs yourself. The Python scripts use only the standard library. Search availability and any Codex subscription costs depend on your environment.
+
+**Optional competitor data**
+
+> $backlink-compass Compare studio.example with alpha.example, beta.example and gamma.example. Quote the first 100 shared domains per pair through Treg. Do not spend anything.
 
 Replace the fictional domains for a live run. Codex checks the catalog and calculates an upper bound before sending requests. Pairwise searches find publishers shared by any two rivals. The first page may cover only a fraction of the results.
 
@@ -99,7 +128,11 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 | [Candidate scoring](references/scoring.md) | CSV imports, evidence, exclusions and a 100-point rubric |
 | [Public URL checks](references/fetch.md) | Explicit live mode, redirects and offline replays |
 | [Contact history and comparisons](references/history.md) | Duplicate suppression, opt-outs and exact link changes |
-| [Treg workflow](references/treg.md) | Pricing, per-call limits, response format and coverage |
+| [Search Console CSV](references/gsc.md) | English and Korean link exports, source manifests and known publishers |
+| [Destination recovery](references/recovery.md) | HTTP checks, dead pages and redirect review |
+| [Unlinked mentions](references/mentions.md) | Brand queries, aliases, snippets and page verification |
+| [Sitemap analysis](references/sitemaps.md) | Local or public XML, gzip, child sitemaps and path differences |
+| [Optional Treg workflow](references/treg.md) | Pricing, per-call limits, response format and coverage |
 | [Editorial workflow](references/editorial.md) | Content gaps, video evidence, pitches, articles and replies |
 | [Verification and reporting](references/review.md) | HTML snapshots, anchor text and weekly checks |
 
@@ -111,7 +144,13 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 
 On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list` in a clean Codex home. An independent agent exercised the offline workflow from the skill file. Linux skill installation remains **Untested**.
 
-### Live integration check
+### Public web checks without Treg
+
+On 2026-12-28, the verifier found two links from Django documentation to the same Python download page. The destination returned HTTP 200. The [Django install guide](https://docs.djangoproject.com/en/5.2/intro/install/) also mentioned PostgreSQL without a direct link to postgresql.org in the checked HTML. The [Python documentation sitemap](https://docs.python.org/sitemap.xml) returned seven URLs. Public HTTP test routes exercised 404, 410 and redirect handling. These observations can change.
+
+CSV tests used synthetic English and Korean tables plus a manually assembled table of the observed public links. An account-native Search Console download remains **Untested**. The importer does not log in to Google.
+
+### Optional Treg integration check
 
 On 2026-12-27, two approved SE Ranking requests through Treg MCP returned six backlink rows from three source hosts for moz.com and ahrefs.com. The importer found no shared host in this small sample. The weekly report recorded $0.001074 in MCP charges. Five unique public source pages were checked separately. One page contained matching links and four checks were inconclusive. No email was sent.
 
@@ -119,9 +158,9 @@ The DataForSEO intersection endpoint returned HTTP 402 before execution due to i
 
 ## Privacy and limits
 
-- Codex calls Treg MCP for approved live queries. The Python tools work offline except for verify_links.py, which requires an explicit --live flag and sends requests to public websites. Reports, HTML snapshots and the SQLite contact ledger stay local. No background jobs are installed.
-- A live request shares target domains or public URLs with services that process it. Keep real exports, contact notes and HTML snapshots in a private working directory outside this repository.
-- Set a total budget. The planner prints no call arguments if a batch exceeds it. Only actual MCP charges settle a live run. Revisiting pages or collecting new results may require more calls.
+- Codex uses Treg only for approved provider queries. The source, destination, mention and sitemap tools require `--live` for network access. Public checks share your IP address and requested URLs with those sites. Reports, HTML snapshots and the SQLite contact ledger stay local. No background jobs are installed.
+- Optional provider requests share targets with the selected provider. Keep real exports, contact notes and HTML snapshots in a private working directory outside this repository.
+- For optional paid calls, set a total budget. The planner prints no call arguments if a batch exceeds it. Only actual MCP charges settle a live run. Revisiting pages or collecting new results may require more calls.
 - A candidate is a lead until the citing page is checked. Saved HTML cannot establish visibility, indexing or ranking impact. The audit matches exact hostnames, including a leading www.
 - The skill drafts messages for review. It does not send email, place links or negotiate exchanges.
 

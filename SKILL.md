@@ -1,20 +1,32 @@
 ---
 name: backlink-compass
-description: Research competitor backlink gaps with Treg MCP or saved exports, check referring pages and lost links, and draft evidence-based editorial pitches. Use for link prospecting, anchor reviews, guest contributions or weekly backlink checks (백링크 조사, 경쟁사 교집합, 링크 유실 점검). Skip generic SEO audits and internal linking.
+description: Find unlinked brand mentions, compare competitor sitemaps, import Search Console CSVs, recover broken backlink destinations and verify links without API keys. Optional Treg MCP for competitor gaps. Use for link prospecting, anchor reviews, guest contributions or weekly backlink checks (백링크 조사, 브랜드 언급, 사이트맵 비교, 깨진 링크 복구, 서치콘솔). Skip generic SEO audits and internal linking.
 ---
 
 # Backlink Compass
 
 Deliver evidence the user can act on. Answer in the user's language. Use the publisher's language for drafts unless directed otherwise. Run only the requested stage. Paths below are relative to this skill directory, even when the active project is elsewhere.
 
+## Start without paid providers
+
+Default to the requested free checks. No Treg, account, balance lookup or paid call is needed for these routes. Use public web search for discovery when allowed. For offline runs, use local inputs exclusively. Never silently switch to a paid provider if a check fails.
+
+1. [Google Search Console](references/gsc.md) — run gsc.py on exported link CSVs. Preserve observed pairs, export the source manifest and report unpaired rows. Without an export, accept public URLs or skip this stage.
+2. [Existing links](references/fetch.md) — use verify_links.py on reviewed public sources or audit.py on local HTML. Distinguish a missing link from an unavailable source.
+3. [Dead destinations](references/recovery.md) — run reclaim.py on the audit or known destinations. Prioritize confirmed broken URLs with referring pages. Suggest a relevant replacement only after checking the content.
+4. [Unlinked mentions](references/mentions.md) — generate brand and alias queries, run allowed searches through Codex, then verify candidates with mentions.py. Source text and owned-host links must both be checked. Skip opt-outs.
+5. [Competitor sitemaps](references/sitemaps.md) — compare URL inventories with sitemaps.py, respecting partial coverage. Identify resource and content opportunities without inferring traffic or rankings.
+
+Use --live only for intended public requests. Finalize available results with [weekly_report.py](references/projects.md) and its --gsc, --recovery, --mentions, --sitemap and --audit inputs. Never require all five.
+
 ## Reuse the site profile
 
-For a repeat investigation or a weekly report, follow [project setup and reporting](references/projects.md). Use project.py show to load the existing scope, or initialize a new private workspace once from the user's site and competitors. Save confirmed preferences and known sources. Keep one-off requests one-off. Use project.py plan for a live estimate with fresh catalog prices. Never spend from a previous run's authorization unless it explicitly covers this run.
+For a repeat investigation or a weekly report, follow [project setup and reporting](references/projects.md). Use project.py show to load the existing scope, or initialize a new private workspace once from the user's site and competitors. Save confirmed preferences and known sources. Keep one-off requests one-off. For paid research only, use project.py plan for a live estimate with fresh catalog prices. Never spend from a previous run's authorization unless it explicitly covers this run.
 
 ## Choose a route
 
-- **Demo or offline** — run the requested bundled example with Python 3.10+. Use `python3 -B scripts/prospects.py examples/gaps.json` for discovery and `python3 -B scripts/audit.py examples/audit.json` for verification. These are separate fictional sites. Never use the network for an offline request.
-- **Research** — identify the user's domain, competitors in the same market, and any known referring domains. For a single competitor use a backlink list and mark results single-source. For two or more, follow [Treg workflow](references/treg.md) to plan, cap, collect, merge and verify. Use supplied exports first. Import Treg receipts with treg_import.py and [rank evidence](references/scoring.md) with score_prospects.py. Present candidates separately from publishers ready for a draft. If rivals are missing, use the user's target query, country and language to identify competing pages. Distinguish suggested rivals from confirmed ones. Don't require DR, a pitch or a full site profile for a gap check.
+- **Demo or offline** — for the free demo, run the first shell block in [README](README.md) in a new private temporary directory. Report the destination, mention and sitemap evidence. For individual examples use Python 3.10+. Use `python3 -B scripts/prospects.py examples/gaps.json` for discovery and `python3 -B scripts/audit.py examples/audit.json` for verification. These are separate fictional sites. Never use the network for an offline request.
+- **Research** — identify the user's domain, competitors in the same market, and any known referring domains. Use supplied exports first. For free discovery use public citations and sitemap comparisons, with explicit limits. For a single competitor mark results single-source. When the user requests provider data, follow the [optional Treg workflow](references/treg.md) to plan, cap, collect, merge and verify. Import Treg receipts with treg_import.py and [rank evidence](references/scoring.md) with score_prospects.py. Present candidates separately from publishers ready for a draft. If rivals are missing, use the user's target query, country and language to identify competing pages. Distinguish suggested rivals from confirmed ones. Don't require DR, a pitch or a full site profile for a gap check.
 - **Content, outreach or replies** — follow [editorial workflow](references/editorial.md). Check [contact history](references/history.md) and retained live sources first. Require verified source context before personalizing. Use outreach_tracker.py to record requested milestones and suppress prior contacts and refusals. Never send, submit, post or agree to terms. Leave decisions with the user.
 - **Check links, review anchors or repeat a run** — follow [verification and reporting](references/review.md). For authorized public URL checks use [verify_links.py](references/fetch.md). Use [snapshot comparisons](references/history.md) for exact source and destination changes. Finalize with weekly_report.py once all inputs are ready. Keep failed fetches separate from confirmed losses. Schedule nothing implicitly.
 

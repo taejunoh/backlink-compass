@@ -26,3 +26,14 @@ jobs:
           python -B scripts/outreach_tracker.py "$PROJECT" record journal.example draft --date 2026-01-08
           python -B scripts/weekly_report.py "$PROJECT" --date 2026-01-14 --gaps examples/gaps.json --evidence examples/evidence.json
           grep -F "Drafts: 1. Sent: 0." "$PROJECT/runs/2026-01-14/report.md"
+      - name: Check the free workflow without provider credentials
+        run: |
+          DEMO="$(mktemp -d)"
+          python -B scripts/project.py "$DEMO/studio" init examples/profile.json
+          python -B scripts/gsc.py --site studio.example examples/gsc.csv > "$DEMO/links.json"
+          python -B scripts/reclaim.py "$DEMO/links.json" --statuses examples/statuses.json > "$DEMO/targets.json"
+          python -B scripts/mentions.py examples/mentions.json > "$DEMO/mentions.json"
+          python -B scripts/sitemaps.py examples/sitemap-rival.xml --own examples/sitemap-own.xml > "$DEMO/map.json"
+          python -B scripts/weekly_report.py "$DEMO/studio" --gsc "$DEMO/links.json" --recovery "$DEMO/targets.json" --mentions "$DEMO/mentions.json" --sitemap "$DEMO/map.json"
+          grep -F "HTTP 404" "$DEMO"/studio/runs/*/report.md
+          grep -F "1 unlinked" "$DEMO"/studio/runs/*/report.md
