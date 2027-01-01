@@ -174,3 +174,39 @@ class Journey(unittest.TestCase):
         self.assertEqual(data["coverage"]["ideas"]["reported"], 10)
         self.assertEqual(data["coverage"]["ideas"]["processed"], len(data["ideas"]))
         self.assertEqual(data["coverage"]["sources"]["duplicates"], 2)
+
+    def test_bilingual_domain_matrix_with_no_sitemaps_or_paid_provider(self):
+        # Discovery is simulated. The user supplies only SITE. The agent supplies language and evidence.
+        from scripts import research_checks, free_report
+        labels = {
+            "gsc": ("CSV files", "CSV 파일"), "sources": ("Source pages", "출처 페이지"),
+            "destinations": ("Destinations", "도착지"), "mentions": ("Mention checks", "언급 검사"),
+            "sitemaps": ("Competitor maps", "경쟁사 사이트맵"), "ideas": ("Idea candidates", "아이디어 후보"),
+        }
+        for language in ("en", "ko"):
+            with self.subTest(language=language), patch.object(research.sitemaps, "fetch", side_effect=TimeoutError):
+                folder = self.root / language
+                data = research.run(SITE, discover(SITE), folder, language=language)
+                self.assertEqual(set(data["coverage"]), set(labels))
+                for stage in ("gsc", "sitemaps"):
+                    self.assertEqual(data["coverage"][stage]["status"], "skipped")
+                    self.assertEqual(data["coverage"][stage]["reason"], stage)
+                for stage in ("sources", "mentions", "destinations"):
+                    self.assertGreater(data["coverage"][stage]["processed"], 0)
+                original = (folder / "report.md").read_text()
+                for stage, names in labels.items():
+                    prefix = "| " + names[language == "ko"] + " |"
+                    row, = [line for line in original.splitlines() if line.startswith(prefix)]
+                    wrong_status = row.rsplit("|", 2)[0] + "| incorrect |"
+                    parts = row.split("|")
+                    parts[2] = str(int(parts[2]) + 1)
+                    for replacement in ("|".join(parts), "", row + "\n" + row, prefix + " 0 |", wrong_status):
+                        with self.subTest(stage=stage, replacement=replacement), self.assertRaises(ValueError):
+                            research_checks.check_markdown(data, original.replace(row, replacement), free_report.text)
+                research.verify_saved(folder)
+
+    def test_missing_legacy_coverage_is_not_a_complete_report(self):
+        from scripts.research_checks import validate
+        for data in ({}, {"coverage": None}, {"coverage": []}):
+            with self.assertRaisesRegex(ValueError, "coverage"):
+                validate(data)

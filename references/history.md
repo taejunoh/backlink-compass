@@ -32,3 +32,25 @@ python3 -B scripts/outreach_tracker.py "$PROJECT" summary 2026-01-01 2026-01-07
 Use the publisher's canonical domain, consistent across runs. Case, a trailing dot and a leading www are normalized. Other subdomains stay distinct. Before drafting, check the existing log and the publisher's opt-out scope. Skip every domain already represented, including pending drafts. Save a draft event once the user wants to track it. Log a send or first reply only from confirmed evidence. A historical send may be recorded without a draft. A reply requires a recorded send. An opt-out permanently suppresses that domain within the project and can be recorded at any time.
 
 Each milestone can be logged once per domain. The inclusive date summary counts publishers reaching each milestone, not messages in a thread. Treat `recorded: false` as missing data. With a partial ledger, label results as recorded activity only.
+
+## Track directory submissions separately
+
+Use one private project directory per product. Check both `list` and `directories` before planning a submission. The commands below only record evidence that you already have. No form, network or email is involved.
+
+```sh
+python3 -B scripts/outreach_tracker.py "$PROJECT" directory catalog.example unknown --date 2026-01-08
+python3 -B scripts/outreach_tracker.py "$PROJECT" directory catalog.example pending --date 2026-01-09
+python3 -B scripts/outreach_tracker.py "$PROJECT" directory catalog.example published \
+  --date 2026-01-11 --url https://catalog.example/apps/studio --rel "noopener nofollow"
+python3 -B scripts/outreach_tracker.py "$PROJECT" directories
+```
+
+| Observation | Evidence to record |
+| --- | --- |
+| `unknown` | An attempt with no clear result. Check for an existing listing before considering a retry. |
+| `pending` | Confirmed receipt awaiting public review. Leave private review links out. |
+| `published` | A verified public HTTPS listing on the named directory. Record a public path only, without query strings, fragments, credentials or private management links. |
+
+Start at the first status you can confirm. The tracker saves dated observations in the same SQLite database and rejects duplicates, backdated updates and status reversals. All three statuses suppress fresh prospects for that publisher within the same project. Directory observations do not increase outreach email counts. Existing opt-outs also apply.
+
+For a published listing, copy the observed website anchor's `rel` tokens into `--rel`. Use `--rel ""` for a checked website link without tokens. Omit the option when link evidence is unavailable. JSON shows an empty array for the former and `null` for the latter. A changed URL or changed link evidence can be recorded as another dated observation. The last recorded publication is historical evidence. Use the audit comparison above to monitor current link availability.

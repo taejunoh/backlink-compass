@@ -81,6 +81,28 @@ cat "$PROJECT/runs/2026-01-14/report.md"
 
 The first report recommends journal.example. The second finds zero new publishers, counts one draft and zero sends, and excludes the pending draft from fresh suggestions. Both reports and the machine-readable snapshots remain in the project.
 
+### Track a directory listing
+
+Use one private project folder per product. This offline example records a submission receipt and a later public listing. It never submits a form or sends an email.
+
+```sh
+PROJECT="$(mktemp -d)"
+python3 -B scripts/outreach_tracker.py "$PROJECT" directory catalog.example pending --date 2026-01-09
+python3 -B scripts/outreach_tracker.py "$PROJECT" directory catalog.example published \
+  --date 2026-01-11 --url https://catalog.example/apps/studio --rel "noopener nofollow"
+python3 -B scripts/outreach_tracker.py "$PROJECT" directories
+```
+
+The last command prints both observations in order. For ongoing tracking, reuse a persistent private folder and check its history before submitting again.
+
+| Status | When to record it |
+| --- | --- |
+| `unknown` | You attempted a submission but cannot confirm receipt. Check the directory before retrying. |
+| `pending` | The directory confirmed receipt and the listing is awaiting review. |
+| `published` | You verified a public listing. Supply its HTTPS URL and record the website link’s `rel` values if checked. |
+
+All three statuses exclude that domain from new prospects for this product. Email counts stay unchanged. A public listing can still lack a backlink. Omit `--rel` when link evidence is unavailable, or use `--rel ""` when you checked the link and found no tokens. Keep private review and management URLs out of the [directory history](references/history.md#track-directory-submissions-separately).
+
 ## Install
 
 On macOS or Linux, clone the repository into a permanent location. If you already have a copy, skip this step and open its root directory.
@@ -121,6 +143,12 @@ Codex identifies the brand, searches for citations and suggests competitors. The
 
 Codex prepares the discovery file for the Python runner. Search availability and Codex usage costs depend on your environment. The runner uses the Python standard library and saves a private Markdown report, JSON evidence and reusable HTML snapshots. The automatic sample checks up to 20 source pages, 20 destinations and three competitors. Parameterized URLs and common action paths are excluded from the automatic page sample. Request a specific stage to narrow the scope.
 
+### Read the coverage table
+
+Each English or Korean report includes one row for each of the six checks above. A missing Search Console export can leave the CSV check **skipped** while the public checks continue. A **partial** result explains which evidence was unavailable or excluded. Check that reason before interpreting a zero count.
+
+The verifier compares each row’s counts and status with `research.json`. Missing or duplicate rows and mismatched values fail verification. If an older report lacks coverage data, keep the original and run a fresh investigation in a new folder.
+
 ### How the automatic sample works
 
 - **Destinations** are ranked before the 20-URL cap. The larger of the incoming link count from Search Console and the number of distinct known source pages determines priority. Current confirmations break ties. Repeated anchors on one page count once. The JSON lists excluded URLs. Destination checks are spaced by at least one second per host. HTTP 429 stops further destination probes on that host for this run.
@@ -154,7 +182,7 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 | [Private projects](references/projects.md) | Site profiles, historical snapshots and weekly Markdown reports |
 | [Candidate scoring](references/scoring.md) | CSV imports, evidence, exclusions and a 100-point rubric |
 | [Public URL checks](references/fetch.md) | Explicit live mode, redirects and offline replays |
-| [Contact history and comparisons](references/history.md) | Duplicate suppression, opt-outs and exact link changes |
+| [Contact history and comparisons](references/history.md) | Directory submissions, duplicate suppression, opt-outs and exact link changes |
 | [Search Console CSV](references/gsc.md) | English and Korean link exports, source manifests and known publishers |
 | [Destination recovery](references/recovery.md) | HTTP checks, dead pages and redirect review |
 | [Unlinked mentions](references/mentions.md) | Brand queries, aliases, snippets and page verification |
@@ -191,7 +219,7 @@ The DataForSEO intersection endpoint returned HTTP 402 before execution due to i
 
 ## Privacy and limits
 
-- Codex uses Treg only for approved provider queries. The source, destination, mention and sitemap tools require `--live` for network access. Public checks share your IP address and requested URLs with those sites. Reports, HTML snapshots and the SQLite contact ledger stay local. No background jobs are installed.
+- Codex uses Treg only for approved provider queries. The source, destination, mention and sitemap tools require `--live` for network access. Public checks share your IP address and requested URLs with those sites. Reports, HTML snapshots and the SQLite outreach and directory history stay local. No background jobs are installed.
 - Optional provider requests share targets with the selected provider. Keep real exports, contact notes and HTML snapshots in a private working directory outside this repository.
 - For optional paid calls, set a total budget. The planner prints no call arguments if a batch exceeds it. Only actual MCP charges settle a live run. Revisiting pages or collecting new results may require more calls.
 - A candidate is a lead until the citing page is checked. Saved HTML cannot establish visibility, indexing or ranking impact. The standalone audit matches exact hostnames. Automatic research records alternate links separately in the audit section of research.json.
@@ -207,7 +235,9 @@ The [bilingual idea cases](examples/idea-quality.json) check obvious topic confl
 python3 -B -m unittest discover -s tests -v
 ```
 
-Tests exercise both languages through the full runner with simulated network responses, including changed destinations, missing exports and sample limits. Additional checks cover price ceilings, pair coverage, duplicate sources, malformed responses, local file boundaries, anchor parsing page states, MCP imports, contact suppression and multi-week comparisons. Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
+The offline tests run both languages with missing exports, blocked sitemaps and no paid provider. They deliberately remove, duplicate, truncate and alter coverage rows to check that verification fails. Directory tests cover duplicate entries, status reversals, opt-outs, private URL rejection and isolation between products. Other tests cover price ceilings, pair coverage, sample limits, malformed responses, local file boundaries, anchor parsing, page states, MCP imports and multi-week comparisons.
+
+Use fictional fixtures in contributions. [Design references](references/sources.md) explain the origins of the workflow.
 
 ## License
 

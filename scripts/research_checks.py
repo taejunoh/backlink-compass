@@ -33,6 +33,7 @@ def require(condition, name):
 
 
 def validate(data):
+    require(isinstance(data, dict) and isinstance(data.get("coverage"), dict), "missing coverage, regenerate report")
     coverage = data["coverage"]
     require(set(coverage) == set(STAGES), "stages")
     for name, row in coverage.items():
@@ -120,5 +121,15 @@ def check_markdown(data, markdown, escape):
             else:
                 require(any(line.endswith(" " + escape(value)) or " · " + escape(value) + " · " in line
                             for line in section), field)
-    for labels in STAGES.values():
-        require(any(line.startswith("| " + labels[ko] + " |") for line in lines[pos[-2]:]), "coverage table")
+    for stage_name, labels in STAGES.items():
+        rows = [line for line in lines[pos[-2]:] if line.startswith("| " + labels[ko] + " |")]
+        require(len(rows) == 1, "coverage table")
+        cells = [value.strip() for value in rows[0].split("|")[2:-1]]
+        row = data["coverage"][stage_name]
+        counts = ("collected", "duplicates", "excluded", "over_limit", "processed", "reported")
+        require(cells[:-1] == [str(row[k]) for k in counts], stage_name)
+        state = row["status"]
+        expected = {"complete": "완료", "partial": "부분", "skipped": "생략"}[state] if ko else state
+        if state != "complete":
+            expected += " · " + REASONS[stage_name][ko]
+        require(cells[-1] == expected, stage_name)
