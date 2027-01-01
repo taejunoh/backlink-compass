@@ -1,7 +1,7 @@
 <h1 align="center">Backlink Compass</h1>
 
 <p align="center"><strong>Find unlinked mentions and broken backlink destinations</strong><br>
-Give Codex one domain to check backlinks, brand mentions and competing resources.<br>No Treg account or API key required.</p>
+Give Codex or Claude Code one domain to check backlinks, brand mentions and competing resources.<br>No Treg account or API key required.</p>
 
 <p align="center">
   <a href="#install"><img src="assets/install.svg" alt="Install" height="40"></a>
@@ -17,11 +17,14 @@ Give Codex one domain to check backlinks, brand mentions and competing resources
 
 ## Start with a domain
 
-After installation, type this in Codex with your own domain.
+After installation, replace the example domain with yours.
 
-> `$backlink-compass example.com`
+| Agent | Example |
+| --- | --- |
+| Codex | `$backlink-compass example.com` |
+| Claude Code | `/backlink-compass example.com` |
 
-Codex searches public pages, verifies the evidence and returns a prioritized report in your language. The same short prompt works in English and Korean. With Backlink Compass already selected, enter just the domain.
+Your agent searches public pages, verifies the evidence and returns a prioritized report in your language. The same short prompt works in English and Korean. With Backlink Compass already selected, enter just the domain.
 
 ## Demo
 
@@ -105,6 +108,8 @@ All three statuses exclude that domain from new prospects for this product. Emai
 
 ## Install
 
+Use Python 3.10 or later. Check the interpreter in the agent’s shell with `python3 --version`. If the system Python is older, use a versioned executable such as `python3.11` for all examples.
+
 On macOS or Linux, clone the repository into a permanent location. If you already have a copy, skip this step and open its root directory.
 
 ```sh
@@ -112,15 +117,20 @@ git clone https://github.com/taejunoh/backlink-compass.git
 cd backlink-compass
 ```
 
-Link the skill to Codex. Keep the repository in place. This step preserves any existing file or symlink at the destination.
+Link the same checkout to one or both agents. Keep the repository in place. Existing files and symlinks are preserved.
 
 ```sh
-skills="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$skills" &&
-  python3 -c 'import os, sys; os.symlink(os.getcwd(), sys.argv[1], target_is_directory=True)' "$skills/backlink-compass"
+link_backlink_compass() {
+  mkdir -p "$1" &&
+    python3 -c 'import os, sys; os.symlink(os.getcwd(), sys.argv[1], target_is_directory=True)' "$1/backlink-compass"
+}
+
+# Run the line for each agent you use.
+link_backlink_compass "${CODEX_HOME:-$HOME/.codex}/skills"
+link_backlink_compass "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"
 ```
 
-Start a new Codex session and try `$backlink-compass yourdomain.com`. For a local trial use `$backlink-compass Run the free demo offline`.
+Start a fresh local session in the project. Try `/backlink-compass yourdomain.com` in Claude Code or `$backlink-compass yourdomain.com` in Codex. For a local trial use `$backlink-compass Run the free demo offline`.
 
 Backlink Compass is an independent project. Only optional provider research uses [Treg](https://treg.to). For that route, reuse an authenticated Treg MCP connection named `treg`. If absent, connect `https://treg.to/mcp/` in Codex's MCP settings and sign in. The skill never needs a token in a prompt. Saved exports also work without a connector.
 
@@ -130,7 +140,7 @@ Backlink Compass is an independent project. Only optional provider research uses
 
 > `$backlink-compass example.com`
 
-Codex identifies the brand, searches for citations and suggests competitors. The [automatic workflow](references/automatic.md) runs every applicable check. Attach a Search Console Links CSV if you have one. Missing inputs are listed in the report and other checks continue.
+The agent identifies the brand, searches for citations and suggests competitors. The [automatic workflow](references/automatic.md) runs every applicable check. Attach a Search Console Links CSV if you have one. Missing inputs are listed in the report and other checks continue.
 
 | Check | What you get |
 | --- | --- |
@@ -141,13 +151,41 @@ Codex identifies the brand, searches for citations and suggests competitors. The
 | Competitor sitemaps | Same-host discovery via robots.txt and sitemap.xml, sample differences and explicit coverage limits |
 | Free tools and content | Ranked ideas with evidence URLs, inputs, outputs, estimated effort, citation value and a test |
 
-Codex prepares the discovery file for the Python runner. Search availability and Codex usage costs depend on your environment. The runner uses the Python standard library and saves a private Markdown report, JSON evidence and reusable HTML snapshots. The automatic sample checks up to 20 source pages, 20 destinations and three competitors. Parameterized URLs and common action paths are excluded from the automatic page sample. Request a specific stage to narrow the scope.
+The agent prepares the discovery file for the Python runner. Search availability and agent usage costs depend on your environment. The runner uses the Python standard library and saves a private Markdown report, JSON evidence and reusable HTML snapshots. The automatic sample checks up to 20 source pages, 20 destinations and three competitors. Parameterized URLs and common action paths are excluded from the automatic page sample. Request a specific stage to narrow the scope.
 
 ### Read the coverage table
 
 Each English or Korean report includes one row for each of the six checks above. A missing Search Console export can leave the CSV check **skipped** while the public checks continue. A **partial** result explains which evidence was unavailable or excluded. Check that reason before interpreting a zero count.
 
 The verifier compares each row’s counts and status with `research.json`. Missing or duplicate rows and mismatched values fail verification. If an older report lacks coverage data, keep the original and run a fresh investigation in a new folder.
+
+### From evidence to action
+
+The six coverage rows remain comparable with earlier reports. The following sections use those observations to explain what to investigate next.
+
+| Question | What the report shows |
+| --- | --- |
+| Who cites competitors? | Source pages that link to one or multiple distinct competitors, including pages that never mention you. Check the cited page, anchor, placement and observed rel values. |
+| Where could I submit? | A public submission link, fee language, login and closure signals, and stated link policy when visible. Unknown terms require review. |
+| Which leads come first? | A page-level score with additive reasons. Existing links, prior exclusions and paid-only or closed routes stay out of the ranking. |
+| What could earn a citation? | Relevant research, comparison or guide formats yield asset ideas with inputs, expected output, effort and an acceptance check. Potential AI sources are hypotheses. No AI answer engine is queried. |
+| Could the landing page be indexed? | HTTP outcome, static body text, HTML canonical, meta and header noindex, and an approximate robots.txt check. A host-changing redirect is recorded separately. The requested homepage is checked independently when no direct destination was sampled and budget remains. |
+| Is the brand match reliable? | CamelCase spacing variants, multilingual names, confirmed GitHub owner/repository names and ambiguity flags. Short ASCII matches and explicitly ambiguous names need review before outreach. |
+| Did a listing change? | The current project's published listing URLs enter the bounded source sample. Compare links, rel attributes, missing pages and inaccessible sources without treating an unknown response as a loss. |
+| What changed over time? | For each of 7, 14 and 30 days the closest sufficiently old saved audit supplies matching source URLs. Check the actual elapsed days and sample size. No prior audit means no trend. |
+| Which listings might transfer? | Only explicitly selected peer projects contribute public listing candidates. The report looks for a verified peer link and matching keywords from the receiving profile. No other projects are scanned. |
+
+For example, ask the agent to recheck a named project and compare its listings with one other named project. Set the receiving project's keywords first. The CLI equivalent uses a reviewed discovery file from the [runbook](references/automatic.md).
+
+```sh
+python3 -B scripts/research.py "$HOST" --live --language en \
+  --project "$PROJECT" --peer-project "$OTHER_PROJECT" \
+  --discovery "$WORK/discovery.json" --output "$WORK/results"
+# Optional: retain a dated audit when sources were checked.
+python3 -B scripts/weekly_report.py "$PROJECT" --audit "$WORK/results/checks/report.json"
+```
+
+A one-off check never writes to project history. Rechecking an existing listing does not submit it again. The score describes the public sample only. It cannot establish traffic, authority, acceptance or ranking gains.
 
 ### How the automatic sample works
 
@@ -196,10 +234,15 @@ Replace the fictional domains for a live run. Codex checks the catalog and calcu
 | Agent | How to start | Skill discovery | Task completion |
 | --- | --- | --- | --- |
 | <img src="assets/agents/codex.svg" width="22" height="22" align="absmiddle" alt="Codex logo"> Codex | `$backlink-compass` | Passed | Offline demo and English/Korean domain runs passed |
+| <img src="assets/agents/claude.svg" width="22" height="22" align="absmiddle" alt="Claude logo"> Claude Code | `/backlink-compass` | Passed | English/Korean live runner with reviewed inputs passed |
 
 On 2026-12-27, Codex CLI 0.154.0 on macOS listed the skill through `skills/list` in a clean Codex home. An independent agent exercised the offline workflow from the skill file. Linux skill installation remains **Untested**.
 
 ### Public web checks without Treg
+
+For the six-site comparison on macOS, Codex CLI 0.154.0 and Claude Code 2.1.354 each ran the live Python workflow in English and Korean. Both agents used the same reviewed public source lists, with fresh network requests for every combination. This checks repeatability across 24 reports. It does not establish automatic discovery quality, universal directory access, or full backlink coverage. No private Search Console exports or paid backlink APIs were used. The 7/14/30-day change tests use synthetic history.
+
+A separate domain-only trial found two comparison pages citing both sampled rivals without a link to the target. One page showed a submission route with unknown fees. The report kept it in manual review. Search coverage, agent permissions and HTTP responses can change.
 
 Fresh domain-only checks in English and Korean exercised the automatic workflow on www.djangoproject.com and fastapi.tiangolo.com. The English run confirmed links on five of eight sources. The Korean run confirmed four of eight. Rate-limited destinations and incomplete source pages remained inconclusive. Search results, availability and page contents vary.
 

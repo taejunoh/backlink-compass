@@ -21,7 +21,7 @@ python3 -B scripts/reclaim.py import.json --statuses saved-statuses.json
 python3 -B scripts/reclaim.py check-001/report.json --live > destinations.json
 ```
 
-Live checks issue GET requests for up to 100 unique destinations. They inspect response headers and do not download page bodies for analysis. The checker strips fragments, preserves query strings and uses the [public request guard](fetch.md). It follows up to four same-host redirects, stops at a host change and rejects HTTPS downgrades. Requests reveal the caller's IP and requested path. No changes are made to any website.
+Live checks issue GET requests for up to 100 unique destinations. They inspect headers and read up to 8 MiB of supported HTTP 200 HTML per page for initial body text, canonical and noindex signals. HTML is processed in memory. Unknown static evidence is not a failed HTTP response or proof of deindexing. Automatic research checks up to 20 destinations and estimates robots.txt access for the requested HTTPS host. The checker strips fragments, preserves query strings and uses the [public request guard](fetch.md). It follows up to four same-host redirects, stops at a host change and rejects HTTPS downgrades. Requests reveal the caller's IP and requested path. No changes are made to any website.
 
 ## Decide what to fix
 

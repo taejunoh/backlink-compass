@@ -9,9 +9,15 @@ Deliver evidence the user can act on. Answer in the user's language. Use the pub
 
 ## Default when given a domain
 
-When invoked with only a domain, a site URL or a general backlink request, **execute the full free workflow immediately**. The domain is the only required user input. Follow [the runbook](references/automatic.md) in this turn. Use Codex web search for the brand, public citations, mentions and competing resources, then run scripts/research.py with the discovered evidence. Build its inputs yourself. Do not stop after generating queries or ask for a brand, competitors, exports, a profile or Treg. If search or any evidence is missing, continue the other checks and explain the limitation. Honor explicit offline requests instead.
+When invoked with only a domain, a site URL or a general backlink request, **execute the full free workflow immediately**. The domain is the only required user input. Follow [the runbook](references/automatic.md) in this turn. Use the current host’s available public web search (Codex web search or Claude WebSearch) for the brand, public citations, mentions and competing resources, then run scripts/research.py with the discovered evidence. Build its inputs yourself. Do not stop after generating queries or ask for a brand, competitors, exports, a profile or Treg. If search or any evidence is missing, continue the other checks and explain the limitation. Honor explicit offline requests instead.
 
 Report all six checks including unavailable stages. Rank fixes, unlinked mentions and resource ideas with evidence. Never infer a content gap from paths alone. Return the private report location. For explicit stages or repeat reporting use the routes below.
+
+## Evidence and follow-up
+
+Codex uses `$backlink-compass` and Claude Code uses `/backlink-compass`. Read scripts and references relative to this SKILL.md, not the user's working directory. Use the same runner and language on both. If public search is unavailable, use confirmed public URLs and label discovery partial. A missing search tool never authorizes a paid fallback.
+
+Look for articles linking to multiple competitors even if they never mention the brand. Separate a single competitor reference from a multi-competitor intersection. Report exact source and target URLs, observed placement, access, price and link attributes. A missing price is unknown. Flag ambiguous short names for manual review. Recommend a specific citable asset, not a claim of AI visibility. Check the landing page's initial HTML, canonical, robots and indexing directives. Distinguish inaccessible pages from removed links. With a project, recheck public listing URLs against 7, 14 and 30 day history; use other projects only when explicitly selected via `--peer-project`. Do not contact publishers, submit forms or schedule work.
 
 ## Start without paid providers
 
@@ -20,7 +26,7 @@ Default to the requested free checks. No Treg, account, balance lookup or paid c
 1. [Google Search Console](references/gsc.md) — run gsc.py on exported link CSVs. Preserve observed pairs, export the source manifest and report unpaired rows. Without an export, accept public URLs or skip this stage.
 2. [Existing links](references/fetch.md) — use verify_links.py on reviewed public sources or audit.py on local HTML. Distinguish a missing link from an unavailable source.
 3. [Dead destinations](references/recovery.md) — run reclaim.py on the audit or known destinations. Prioritize confirmed broken URLs with referring pages. Suggest a relevant replacement only after checking the content.
-4. [Unlinked mentions](references/mentions.md) — generate brand and alias queries, run allowed searches through Codex, then verify candidates with mentions.py. Source text and owned-host links must both be checked. Skip opt-outs.
+4. [Unlinked mentions](references/mentions.md) — generate brand and alias queries, run allowed searches through the active host, then verify candidates with mentions.py. Source text and owned-host links must both be checked. Skip opt-outs.
 5. [Competitor sitemaps](references/sitemaps.md) — compare URL inventories with sitemaps.py, respecting partial coverage. Identify resource and content opportunities without inferring traffic or rankings.
 
 Use --live only for intended public requests. Finalize available results with [weekly_report.py](references/projects.md) and its --gsc, --recovery, --mentions, --sitemap and --audit inputs. Never require all five.

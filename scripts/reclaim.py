@@ -8,9 +8,10 @@ from pathlib import Path
 from urllib.parse import quote, urldefrag, urljoin, urlsplit
 
 if __package__:
-    from . import audit, project, verify_links as web
+    from . import audit, project, landing, verify_links as web
 else:
     import audit
+    import landing
     import project
     import verify_links as web
 
@@ -91,7 +92,7 @@ def priority(row):
 
 
 def probe(url, site):
-    """Inspect status only, with no cross-host requests or response-body downloads."""
+    """Inspect status and bounded initial HTML without following cross-host redirects."""
     result = dict(url=url, checked_at=datetime.now(timezone.utc).isoformat(),
                   status=None, redirects=[], state="unknown")
     seen = set()
@@ -129,6 +130,7 @@ def probe(url, site):
                     if status in (404, 410):
                         result["state"] = "broken"
                     elif status == 200:
+                        result["initial"] = landing.inspect(response, url)
                         result["state"] = "redirected" if hop else "reachable"
                     break
             finally:

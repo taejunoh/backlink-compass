@@ -65,6 +65,11 @@ def terms(config):
         if len(value) > 150 or '"' in value:
             raise ValueError("use short brand names without double quotes")
         names.setdefault(key, unicodedata.normalize("NFC", " ".join(value.split())))
+    # Generate spacing only from visible casing, never translate or infer an owner.
+    for name in list(names.values()):
+        spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+        if spaced != name and len(spaced) <= 150 and len(names) < 21:
+            names.setdefault(audit.normalized(spaced), spaced)
     return list(names.values())
 
 
@@ -166,8 +171,16 @@ def scan(manifest: Path, output=None, queries_only=False):
             if code is not None and (type(code) is not int or not 100 <= code <= 599):
                 raise ValueError("invalid HTTP status")
     pattern = brand_pattern(names)
+    weak_names = config.get("ambiguous_aliases", [])
+    if not isinstance(weak_names, list) or not all(isinstance(v, str) for v in weak_names):
+        raise ValueError("expected ambiguous alias list")
+    def key(value):
+        return re.sub(r"[ ‐‑-]", "", value).casefold()
+    ambiguous = {key(v) for v in weak_names}
+    weak_names = [n for n in names if key(n) in ambiguous or (n.isascii() and len(n) <= 3)]
+    weak_pattern = brand_pattern(weak_names) if weak_names else None
     replay = {"site": site, "domains": sorted(roots), "brand": names[0], "aliases": names[1:],
-              "pages": []}
+              "ambiguous_aliases": config.get("ambiguous_aliases", []), "pages": []}
     if output:
         output.mkdir(mode=0o700)
     for index, page in enumerate(pages, 1):
@@ -200,6 +213,14 @@ def scan(manifest: Path, output=None, queries_only=False):
         elif markup is not None and info["status"] == 200:
             try:
                 row.update(classify(markup, info["final_url"], roots, pattern))
+                if row["state"] == "unlinked":
+                    if weak_pattern and weak_pattern.fullmatch(row["match"]):
+                        stronger = [n for n in names if n not in weak_names]
+                        better = classify(markup, info["final_url"], roots, brand_pattern(stronger)) if stronger else {}
+                        if better.get("match"):
+                            row.update(better)
+                        else:
+                            row["ambiguous"] = True
             except (ValueError, AssertionError, RecursionError):
                 row["reason"] = "malformed HTML"
         results["pages"].append(row)

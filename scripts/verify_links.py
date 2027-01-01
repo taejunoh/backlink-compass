@@ -20,9 +20,11 @@ else:
 REDIRECTS = {301, 302, 303, 307, 308}
 MAX_REDIRECTS = 4
 TIMEOUT = 10
+# The passive JS detection beacon is also embedded in ordinary static articles.
+# Active challenges, refresh pages and empty shells still remain unverified.
 CHALLENGE = re.compile(
     r'<title[^>]*>\s*(?:just a moment|access denied|attention required|captcha|'
-    r'security check|robot check|sign in\b|log in\b)|cf-chl-|/cdn-cgi/challenge-platform/'
+    r'security check|robot check|sign in\b|log in\b)|cf-chl-|/cdn-cgi/challenge-platform/(?!scripts/jsd/main[.]js\b)'
     r'|verify (?:that )?you are (?:a )?human|enable javascript and cookies to continue',
     re.I,
 )
@@ -212,6 +214,12 @@ def verify(manifest: Path, output: Path):
             html = fetch(url, site, info)
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
             info["reason"] = str(exc) if type(exc) is ValueError else type(exc).__name__
+            html = None
+        # Some publishers return nonstandard denial codes (e.g. 999). Keep the
+        # observation, but never feed invalid status codes to strict offline replay.
+        if info["status"] is not None and not 100 <= info["status"] <= 599:
+            info.update(observed_status=info["status"], status=None,
+                        reason="nonstandard HTTP status")
             html = None
         observation = dict(status=info["status"], prior_live=page.get("prior_live", False))
         try:

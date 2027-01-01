@@ -9,3 +9,9 @@ This project uses original instructions, Python implementations and synthetic da
 - [Treg](https://github.com/superdesigndev/treg) supplies the live catalog and MCP interface. [DataForSEO](https://docs.dataforseo.com/v3/backlinks/domain_intersection/live/) documents the native payload used by the merger.
 
 The README uses local template buttons and a Codex mark distributed with the [Lobe Icons license](../assets/agents/LICENSE). Third-party services and trademarks belong to their respective owners.
+
+## Public evidence and follow-up
+
+- [fire-your-seo-agency](https://github.com/leopard627/fire-your-seo-agency) informed the initial HTML checks and follow-up measurements.
+- [OpenSEO](https://github.com/every-app/open-seo) and [Marketing Skills](https://github.com/coreyhaines31/marketingskills) informed page qualification and directory review.
+- [Claude SEO](https://github.com/AgriciDaniel/claude-seo), [backlink analysis](https://github.com/kostja94/marketing-skills), [SEO Skills](https://github.com/iannuttall/seo-skills) and [OpenClaudia](https://github.com/OpenClaudia/openclaudia-skills) were reviewed for competitor comparisons and change reporting. The local sample does not reproduce a provider’s backlink index.

@@ -1,4 +1,4 @@
-"""Run all free checks using the public search results collected by Codex."""
+"""Run all free checks using the public search results collected by the active host."""
 import argparse
 from collections import Counter
 import csv
@@ -6,15 +6,23 @@ from datetime import datetime, timezone
 from itertools import zip_longest
 from pathlib import Path
 import re
+import sys
 import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
+if __name__ == "__main__" and sys.version_info < (3, 10):
+    raise SystemExit("Backlink Compass requires Python 3.10+. Select a newer interpreter before running research.")
+
 if __package__:
+    from . import followup, opportunity_evidence, landing
     from .research_checks import check_markdown, fingerprint, stage, summary, validate
     from . import (audit, compare_snapshots, free_report, gsc, ideas, mentions, outreach_tracker, project,
                    prospects, reclaim, sitemaps, verify_links)
 else:
+    import followup
+    import opportunity_evidence
+    import landing
     from research_checks import check_markdown, fingerprint, stage, summary, validate
     import audit
     import compare_snapshots
@@ -44,11 +52,13 @@ def public_page(url):
         return False
 
 
-def inventory(host, notes):
+def inventory(host, notes, robots=None):
     base = f"https://{host}/"
     locations = []
     try:
         body = sitemaps.fetch(base + "robots.txt", host).decode("utf-8-sig")
+        if robots is not None:
+            robots[host] = body
         for loc in re.findall(r"(?im)^\s*sitemap\s*:\s*([^\s#]+)", body):
             if public_page(loc) and verify_links.endpoint(loc)[0] == host:
                 locations.append(loc)
@@ -206,7 +216,7 @@ def opportunities(discovery, resources, reports, own, language, ledger=None):
     return merged
 
 
-def run(site, discovery, folder, exports=(), language="en", history=None):
+def run(site, discovery, folder, exports=(), language="en", history=None, peer_paths=(), *, homepage=False):
     site = audit.host(site)
     root = prospects.domain(site)
     notes = []
@@ -215,6 +225,17 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
     project.validate({"site": site, "competitors": rivals})
     config = dict(site=site, brand=discovery.get("brand") or root.split(".")[0],
                   aliases=discovery.get("aliases", []))
+    repositories = discovery.get("repositories", [])
+    ambiguous = discovery.get("ambiguous_aliases", [])
+    if not isinstance(repositories, list) or not all(isinstance(r, str) and
+            re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", r) for r in repositories):
+        raise ValueError("use public owner/repository names")
+    if not isinstance(ambiguous, list) or not all(isinstance(v, str) for v in ambiguous):
+        raise ValueError("expected ambiguous alias list")
+    if not isinstance(config["aliases"], list):
+        raise ValueError("expected alias list")
+    config["aliases"] = config["aliases"] + repositories
+    config["ambiguous_aliases"] = ambiguous
     mentions.terms(config)
     known, previous = set(), []
     baseline = None
@@ -256,10 +277,13 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
     coverage["gsc"] = stage("gsc", len(exports), len(valid), excluded=len(exports)-len(valid))
     imported = result["gsc"] or {"site": site}
     known.update(imported.get("existing", []))
-    groups = [discovery.get("sources", []), previous, imported.get("sources", [])]
+    tracked = followup.sources(history, peer_paths, site)
+    opted = {e["domain"] for path in ([history, *peer_paths] if history else [])
+             for e in outreach_tracker.history(path) if e["event"] == "opt_out"}
+    groups = [tracked, discovery.get("sources", []), previous, imported.get("sources", [])]
     candidates = list(dict.fromkeys(u for batch in zip_longest(*groups) for u in batch if u))
     eligible = [u for u in candidates if public_page(u) and not prospects.scope_match(
-        audit.http_host(u), [root])]
+        audit.http_host(u), [root, *opted])]
     urls = eligible[:LIMIT]
     checked["sources"] = urls
     checked["mentions"] = list(urls)
@@ -282,7 +306,7 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
             hosts = [prospects.domain(audit.http_host(row[k])) for k in ("url", "final_url")]
             if row["state"] != "unlinked":
                 continue
-            if any(prospects.scope_match(h, known) for h in hosts):
+            if row.get("ambiguous") or any(prospects.scope_match(h, known) for h in hosts):
                 selection["excluded"] += 1
             elif any(prospects.scope_match(h, selected_hosts) for h in hosts):
                 selection["duplicates"] += 1
@@ -296,7 +320,15 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
     coverage["mentions"] = stage("mentions", len(urls), len(urls),
                                  partial=bool(urls and found["counts"]["unknown"]))
     result["recovery"] = destinations(imported, result["audit"], notes, result)
-    own = None if site in (result["recovery"] or {}).get("rate_limited", []) else inventory(site, notes)
+    robots = {}
+    limited = site in (result["recovery"] or {}).get("rate_limited", [])
+    own = None if limited else inventory(site, notes, robots)
+    targets = list((result["recovery"] or {}).get("destinations", []))
+    # Never follow a cross-host redirect. Probe only the requested host independently.
+    if (homepage and not limited and len(targets) < LIMIT
+            and not any(audit.http_host(t["url"]) == site for t in targets)):
+        targets.append(reclaim.probe(f"https://{site}/", site))
+    result["landing"] = landing.assess(targets, robots)
     result["own"] = own
     for rival in rivals:
         other = inventory(rival, notes)
@@ -312,6 +344,8 @@ def run(site, discovery, folder, exports=(), language="en", history=None):
              and prospects.scope_match(audit.http_host(url), prospects.domains(rivals))]
     result["resources"] = pages
     result["ideas"] = opportunities(discovery, pages, result["sitemaps"], own, language, result)
+    result["evidence"] = opportunity_evidence.analyze(result, discovery, folder, rivals, known)
+    result["followup"] = followup.analyze(result, history, peer_paths, folder)
     validate(result)
     project.save(folder / "research.json", result)
     (folder / "report.md").write_text(render(result), encoding="utf-8")
@@ -409,6 +443,10 @@ def render(data):
         counts = data["mentions"]["counts"]
         lines.append(tr("Unlinked / Linked / Unknown", "무링크 / 링크 있음 / 확인 불가")
                      + f" · {counts['unlinked']} / {counts['linked']} / {counts['unknown']}")
+        for page in data["mentions"]["pages"]:
+            if page.get("ambiguous"):
+                lines.append("- " + tr("Ambiguous name, verify manually", "동명이름 수동 확인") +
+                             " · " + safe(page["match"]) + " · " + safe(page["url"]))
         for url in data["opportunities"]:
             lines.append("- " + tr("Review ", "검토 대상 ") + safe(url))
     else:
@@ -440,6 +478,10 @@ def render(data):
                                       "URL 표기만으로 추정한 후보입니다. 페이지 내용을 먼저 확인하세요."))
         lines.append(f"   - {safe(idea['input'])} → {safe(idea['output'])}")
         lines.extend("   - " + safe(idea[key]) for key in ("value", "test", "source_url"))
+    if "landing" in data:
+        lines.extend(landing.render(data["landing"], data["language"]))
+        lines.extend(opportunity_evidence.render(data["evidence"], data["language"]))
+        lines.extend(followup.render(data["followup"], data["language"]))
     if "coverage" in data:
         lines.extend(summary(data))
     if data["notes"]:
@@ -457,11 +499,12 @@ def main():
     cli.add_argument("--gsc", type=Path, action="append", default=[])
     cli.add_argument("--language", choices=["en", "ko"], default="en")
     cli.add_argument("--project", type=Path)
+    cli.add_argument("--peer-project", type=Path, action="append", default=[])
     cli.add_argument("--output", type=Path)
     args = cli.parse_args()
     try:
         folder = args.output or Path(tempfile.mkdtemp(prefix="compass-")) / "results"
-        run(args.site, project.read(args.discovery), folder, args.gsc, args.language, args.project)
+        run(args.site, project.read(args.discovery), folder, args.gsc, args.language, args.project, args.peer_project, homepage=True)
         print(folder / "report.md")
     except (OSError, ValueError, KeyError, TypeError, csv.Error) as exc:
         cli.error(str(exc))

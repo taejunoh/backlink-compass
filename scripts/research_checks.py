@@ -43,6 +43,19 @@ def validate(data):
         require(row["status"] in ("skipped", "partial", "complete"), name)
         require((row["status"] == "skipped") == (row["processed"] == 0), name)
         require(row["reason"] == (None if row["status"] == "complete" else name), name)
+    if "evidence" in data or "landing" in data or "followup" in data:
+        evidence = data["evidence"]
+        pages = evidence["pages"]
+        require(len(pages) + len(evidence["unknown"]) == coverage["sources"]["processed"], "evidence count")
+        require(all(p["score"] == sum(p["components"].values()) for p in pages), "score breakdown")
+        require(pages == sorted(pages, key=lambda p: (-p["score"], p["url"])), "ranking")
+        require(evidence["priority"] == list(dict.fromkeys(p["url"] for p in pages
+                                                          if p["state"] == "candidate")), "priorities")
+        require([w["days"] for w in data["followup"]["windows"]] == [7, 14, 30], "comparison windows")
+        targets = [r["url"] for r in data["landing"]]
+        expected = [r["url"] for r in (data.get("recovery") or {}).get("destinations", [])]
+        require(targets in (expected, expected + ["https://" + data["site"] + "/"])
+                and len(targets) <= 20 and len(set(targets)) == len(targets), "landing checks")
     require(bool(data["gsc"]) == bool(coverage["gsc"]["processed"]), "gsc")
     for name, key, field in (("sources", "audit", "pages"), ("mentions", "mentions", "pages"),
                              ("destinations", "recovery", "destinations")):
